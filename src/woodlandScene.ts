@@ -229,38 +229,53 @@ export function createWoodland(surface: HTMLElement) {
   })
   const fern = geometry(new T.BufferGeometry())
   const fronds: number[] = []
+  const fernUVs: number[] = []
+  const fernIndices: number[] = []
   const fernColors: number[] = []
-  for (let branch = 0; branch < 6; branch++) {
-    const a = branch * Math.PI / 3 + branch * 0.11
+  const ribs = 12, sections = 4
+  for (let branch = 0; branch < 9; branch++) {
+    const a = branch * 2.39996
     const c = Math.cos(a), s = Math.sin(a)
-    const place = (t: number, offset: number, lift = 0) => [t * c - offset * s, (0.47 + branch * 0.033) * Math.sin(t * Math.PI * 0.83) - Math.abs(offset) * .15 + lift, t * s + offset * c]
-    function triangle(a: number[], b: number[], c: number[], shade: number) {
-      fronds.push(...a, ...b, ...c)
-      for (const tint of [shade * .81, shade, shade * .93]) fernColors.push(tint * 1.04, tint, tint * .73)
-    }
-    for (let j = 1; j <= 13; j++) {
-      const t = j / 14
-      triangle(place(t - .07, 0.006, .003), place(t - .07, -.006, .003), place(t + .015, .004, .003), 1.01)
-      for (const side of [-1, 1]) {
-        const blade = side * (0.205 * Math.sin(Math.PI * t) * (1 - t * 0.30))
-        const rib = place(t + .041, blade * .63, .013)
-        const base = place(t - .017, 0)
-        const tip = place(t + .099, blade)
-        triangle(base, place(t + .009, blade * .59), rib, .74 + t * .23)
-        triangle(base, rib, place(t + .067, blade * .50), .62 + t * .21)
-        triangle(rib, place(t + .009, blade * .59), tip, .90 + t * .14)
-        triangle(rib, tip, place(t + .067, blade * .50), .77 + t * .15)
+    const young = branch >= 6
+    const reach = young ? .51 + (branch - 6) * .096 : .83 + .18 * Math.sin(branch * 4.2)
+    const rise = young ? .73 + .10 * Math.sin(branch * 5) : .37 + .12 * Math.sin(branch * 3.1)
+    const roll = .28 * Math.sin(branch * 3.7) + (young ? .56 : .16)
+    const base = fronds.length / 3
+    for (let i = 0; i <= ribs; i++) {
+      for (let j = 0; j <= sections; j++) {
+        const t = i / ribs, v = j / sections
+        const width = (v - .5) * reach * .42
+        const bend = Math.sin(t * 2.35)
+        const lateral = width * Math.cos(roll + t * .22) + .095 * Math.sin(t * 2) * Math.sin(branch)
+        fronds.push(
+          t * reach * c - lateral * s,
+          rise * bend + width * Math.sin(roll + t * .22) - Math.abs(width) * .21 * bend,
+          t * reach * s + lateral * c,
+        )
+        fernUVs.push(t, v)
+        const light = .77 + t * .20 + .10 * Math.sin(branch * 2.13)
+        fernColors.push(light, light * (young ? 1.05 : 1), light * .84)
+        if (i < ribs && j < sections) {
+          const k = base + i * (sections + 1) + j
+          fernIndices.push(k, k + 1, k + sections + 1, k + 1, k + sections + 2, k + sections + 1)
+        }
       }
     }
   }
   fern.setAttribute('position', new T.Float32BufferAttribute(fronds, 3))
   fern.setAttribute('color', new T.Float32BufferAttribute(fernColors, 3))
+  fern.setAttribute('uv', new T.Float32BufferAttribute(fernUVs, 2))
+  fern.setIndex(fernIndices)
   fern.computeVertexNormals()
   const needles = material('#f4ffe7', { vertexColors: true })
   const pineBark = material('#ad9e8c', { map: grain, bumpMap: grain, bumpScale: 0.085 })
   const rock = material('#f1ede1', { flatShading: true, vertexColors: true })
   const foliage = material('#ffffff', { flatShading: true, vertexColors: true })
-  const fernMaterial = material('#ffffff', { side: T.DoubleSide, vertexColors: true })
+  const frondMap = new T.TextureLoader().load(`${import.meta.env.BASE_URL}art/woodland-frond.webp`)
+  frondMap.colorSpace = T.SRGBColorSpace
+  frondMap.anisotropy = 4
+  textures.push(frondMap)
+  const fernMaterial = material('#ffffff', { map: frondMap, alphaTest: .46, alphaToCoverage: true, side: T.DoubleSide, vertexColors: true, roughness: .78 })
   const grassMaterial = material('#ffffff', { side: T.DoubleSide, vertexColors: true })
   const grass = geometry(new T.BufferGeometry())
   const blades: number[] = []
@@ -491,6 +506,7 @@ export function createWoodland(surface: HTMLElement) {
   const pines = ['#40563c', '#435b40', '#4e6444', '#354e3d', '#56684b', '#55684b']
   const birches = ['#957c43', '#b38a4e', '#b49657', '#876d41', '#9d7751']
   const understory = ['#607046', '#718056', '#566442', '#8d7a51', '#6e7450', '#866b47']
+  const fernTones = ['#f3f7df', '#d6e6c3', '#e7ebce', '#fff4d1', '#cadbb4', '#eee1b6']
   const pathRoom = (x: number, z: number, radius: number) =>
     pathSamples.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < radius ** 2)
   const treeLocations: GroundPoint[] = []
@@ -535,12 +551,12 @@ export function createWoodland(surface: HTMLElement) {
     if ((z > farBank(x) - 0.05 && z < nearBank(x) + 0.06) || inClearing(x, z) || pathRoom(x, z, 1.0)) continue
     const size = range(0.065, 0.43)
     const ground = groundY(x, z)
-    if (i % 3 === 0) plant('fern', x, ground + 0.05, z, size * 1.48, size * 1.5, size * 1.48, choose(understory))
+    if (i % 3 === 0) plant('fern', x, ground + 0.012, z, size * 1.48, size * 1.5, size * 1.48, choose(fernTones))
     else plant('leaf', x, ground + size * 0.29, z, size * range(0.75, 1.5), size * range(0.48, 1.37), size, choose(understory))
     if (i % 6 === 0) plant('rock', x, ground - 0.035, z, size * 1.48, size * 0.58, size, choose(['#928976', '#83796d', '#7a775e']))
   }
   for (const [x, z, size] of [[-1.65, 9.2, 0.62], [1.4, 8.3, 0.54], [-1.8, 6.1, 0.53], [2.2, -3.2, 0.66], [-0.1, -4.6, 0.49], [-4.3, -14.8, 0.59], [-9.1, -17.4, 0.58]]) {
-    plant('fern', x, groundY(x, z) + 0.065, z, size, size, size, choose(understory))
+    plant('fern', x, groundY(x, z) + 0.012, z, size, size, size, choose(fernTones))
   }
   const detailTrail = route.getSpacedPoints(165)
   for (let i = 2; i < detailTrail.length - 2; i++) {
@@ -583,7 +599,7 @@ export function createWoodland(surface: HTMLElement) {
   instance(placements.canopy, canopy, needles, true)
   instance(placements.rock, boulder, rock, true)
   instance(placements.leaf, shrub, foliage, true)
-  instance(placements.fern, fern, fernMaterial, true)
+  instance(placements.fern, fern, fernMaterial, false)
   instance(placements.grass, grass, grassMaterial, false)
   instance(placements.litter, fallenLeaf, leafLitter, false)
 
