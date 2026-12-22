@@ -8,6 +8,7 @@ const photos = `${import.meta.env.BASE_URL}art/village-woodland.webp`
 const grain = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156" viewBox="0 0 156 156"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".81" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="156" height="156" filter="url(#g)"/></svg>')}")`
 const memoryPrompt = '올해 혼자라고 느꼈던 순간, 너는 어떤 모습이었어?'
 const visitKey = 'woodland-first-walk-completed'
+const pebbleKey = 'woodland-pebble-picked-up'
 const instructions = {
   keyboard: '엔터를 눌러 봐. 손으로 주울 수 있어.',
   mouse: '조약돌을 한 번 클릭해 봐.',
@@ -17,6 +18,10 @@ type Input = keyof typeof instructions
 
 function hasVisited() {
   try { return sessionStorage.getItem(visitKey) === '1' } catch { return false }
+}
+
+function hasPickedUpPebble() {
+  try { return sessionStorage.getItem(pebbleKey) === '1' } catch { return false }
 }
 
 export default function RetroWalk() {
@@ -35,7 +40,7 @@ export default function RetroWalk() {
   const [map, setMap] = useState<TrailLocation | null>(null)
   const [menu, setMenu] = useState(false)
   const [help, setHelp] = useState(false)
-  const motion = useRef({ progress: 0, yaw: 0, pitch: 0, walking: false, idle: 0, stage: 'intro' as GuideStage, elapsed: 0, mapOpen: false, returning, holdAfterInspection: false })
+  const motion = useRef({ progress: 0, yaw: 0, pitch: 0, walking: false, idle: 0, stage: 'intro' as GuideStage, elapsed: 0, mapOpen: false, returning, pebbleTaken: hasPickedUpPebble(), holdAfterInspection: false })
   const drag = useRef<{ id: number; x: number; y: number; startX: number; startY: number; moved: boolean } | null>(null)
   const lastAction = useRef(-Infinity)
 
@@ -56,7 +61,7 @@ export default function RetroWalk() {
   function arrive() {
     const state = motion.current
     if (state.stage !== 'approach' && state.stage !== 'onward') return
-    if (state.stage === 'approach' && state.returning) {
+    if (state.stage === 'approach' && (state.returning || state.pebbleTaken)) {
       transition('onward')
       return
     }
@@ -89,7 +94,7 @@ export default function RetroWalk() {
     const render = () => {
       const bob = state.walking && !reduced.matches ? Math.sin(state.progress * world.distance * 12) * 0.028 : 0
       world.draw(state.progress, state.yaw, state.pitch, bob, clock, state.walking && !reduced.matches, {
-        stage: state.stage, elapsed: state.elapsed, time: clock, reduced: reduced.matches,
+        stage: state.stage, elapsed: state.elapsed, time: clock, reduced: reduced.matches, pebbleTaken: state.pebbleTaken,
       })
     }
     function frame(now: number) {
@@ -158,6 +163,10 @@ export default function RetroWalk() {
     } else if (state.stage === 'approach' || state.stage === 'onward') {
       walk(!state.walking)
     } else if (state.stage === 'pebble') {
+      if (!skip) {
+        state.pebbleTaken = true
+        try { sessionStorage.setItem(pebbleKey, '1') } catch { /* The scene still remembers for this run. */ }
+      }
       transition(skip ? 'onward' : 'inspect')
       if (skip) walk(true)
     } else if (state.stage === 'memory') {
