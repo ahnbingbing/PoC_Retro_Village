@@ -37,7 +37,7 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
   }
   const furGrain = new T.CanvasTexture(hair)
   furGrain.wrapS = furGrain.wrapT = T.RepeatWrapping
-  const furSurface = { bumpMap: furGrain, bumpScale: .004, roughness: .93 }
+  const furSurface = { bumpMap: furGrain, bumpScale: .002, roughness: .93 }
   const fur = material('#d49548', furSurface)
   const coat = material('#ffffff', { ...furSurface, vertexColors: true })
   const cream = material('#e5cc9e', furSurface)
@@ -195,7 +195,7 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
   head.add(new T.LineSegments(whiskerShape, whiskers))
   const feet = Array.from({ length: 4 }, (_, i) => {
     const leg = new T.Group()
-    leg.position.set(i % 2 ? 0.077 : -0.077, 0.215, i < 2 ? -0.173 : 0.187)
+    leg.position.set(i % 2 ? 0.065 : -0.065, 0.215, i < 2 ? -0.173 : 0.187)
     cat.add(leg)
     shape(leg, i < 2 ? frontLeg : hindLeg, coat, 0, 0, 0, 1, 1, 1)
     return leg
@@ -221,7 +221,6 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
   tailShape.computeVertexNormals()
   tabby(tailShape, (_x, _y, _z, u) => Math.max(smooth(Math.cos(u * 41 + .6), .26, .85), smooth(u, .88, .98)), () => 0)
   shape(tail, tailShape, coat, 0, 0, 0, 1, 1, 1)
-  cat.traverse(part => { if (part instanceof T.Mesh) part.castShadow = true })
 
   const stoneShape = new T.IcosahedronGeometry(1, 2)
   const colors: number[] = []

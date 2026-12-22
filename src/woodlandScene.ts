@@ -45,6 +45,8 @@ export function createWoodland(surface: HTMLElement) {
   const textures: T.Texture[] = []
   const materials: T.Material[] = []
   const geometries: T.BufferGeometry[] = []
+  let hasRendered = false
+  let disposed = false
 
   function texture(base: string, flecks: string[], style: 'soil' | 'water' | 'grain' | 'masonry' = 'soil') {
     const canvas = document.createElement('canvas')
@@ -271,11 +273,16 @@ export function createWoodland(surface: HTMLElement) {
   const pineBark = material('#ad9e8c', { map: grain, bumpMap: grain, bumpScale: 0.085 })
   const rock = material('#f1ede1', { flatShading: true, vertexColors: true })
   const foliage = material('#ffffff', { flatShading: true, vertexColors: true })
-  const frondMap = new T.TextureLoader().load(`${import.meta.env.BASE_URL}art/woodland-frond.webp`)
+  const frondMap = new T.TextureLoader().load(`${import.meta.env.BASE_URL}art/woodland-frond.webp`, () => {
+    if (disposed) return
+    fernMaterial.visible = true
+    // The first view can rest on a single frame while the player reads the guide.
+    if (hasRendered) renderer.render(scene, camera)
+  })
   frondMap.colorSpace = T.SRGBColorSpace
   frondMap.anisotropy = 4
   textures.push(frondMap)
-  const fernMaterial = material('#ffffff', { map: frondMap, alphaTest: .46, alphaToCoverage: true, side: T.DoubleSide, vertexColors: true, roughness: .78 })
+  const fernMaterial = material('#ffffff', { map: frondMap, alphaTest: .35, side: T.DoubleSide, vertexColors: true, roughness: .78, visible: false })
   const grassMaterial = material('#ffffff', { side: T.DoubleSide, vertexColors: true })
   const grass = geometry(new T.BufferGeometry())
   const blades: number[] = []
@@ -555,7 +562,7 @@ export function createWoodland(surface: HTMLElement) {
     else plant('leaf', x, ground + size * 0.29, z, size * range(0.75, 1.5), size * range(0.48, 1.37), size, choose(understory))
     if (i % 6 === 0) plant('rock', x, ground - 0.035, z, size * 1.48, size * 0.58, size, choose(['#928976', '#83796d', '#7a775e']))
   }
-  for (const [x, z, size] of [[-1.65, 9.2, 0.62], [1.4, 8.3, 0.54], [-1.8, 6.1, 0.53], [2.2, -3.2, 0.66], [-0.1, -4.6, 0.49], [-4.3, -14.8, 0.59], [-9.1, -17.4, 0.58]]) {
+  for (const [x, z, size] of [[-1.89, 9.5, 0.73], [1.56, 8.44, 0.72], [1.87, 7.67, 0.44], [-1.8, 6.1, 0.63], [2.2, -3.2, 0.66], [-0.1, -4.6, 0.49], [-4.3, -14.8, 0.59], [-9.1, -17.4, 0.58]]) {
     plant('fern', x, groundY(x, z) + 0.012, z, size, size, size, choose(fernTones))
   }
   const detailTrail = route.getSpacedPoints(165)
@@ -658,7 +665,6 @@ export function createWoodland(surface: HTMLElement) {
     return { side, upperSleeve, sleeve, sleeveEdge, hand, thumb, heldStone, thigh, shin, boot }
   })
 
-  let hasRendered = false
   const aim = new T.Vector3()
   const distance = route.getLength()
   const handBase = new T.Vector3()
@@ -757,6 +763,7 @@ export function createWoodland(surface: HTMLElement) {
       renderer.setSize(width, height, false)
     },
     dispose() {
+      disposed = true
       guide.dispose()
       geometries.forEach(g => g.dispose())
       materials.forEach(m => m.dispose())
