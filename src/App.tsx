@@ -96,7 +96,7 @@ function Panorama() {
   const [imageUnavailable, setImageUnavailable] = useState(false)
 
   return (
-    <div className="absolute inset-0 isolate grid min-h-0 place-items-center overflow-hidden bg-[#98ab8b]">
+    <div className="absolute inset-0 isolate grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden bg-[#98ab8b]">
       {!imageUnavailable && (
         <div
           aria-hidden="true"
@@ -105,7 +105,7 @@ function Panorama() {
         />
       )}
       <svg
-        className="block h-full w-full [@media(max-aspect-ratio:5/4)]:h-auto [@media(min-aspect-ratio:19/10)]:w-auto"
+        className="block h-full w-full [@media(min-aspect-ratio:19/10)]:w-auto [@media(max-width:640px),(max-aspect-ratio:5/4),(pointer:coarse)]:h-[min(100svh,66.6667vw)] [@media(max-width:640px),(max-aspect-ratio:5/4),(pointer:coarse)]:w-[min(100vw,150svh)]"
         viewBox="0 0 1536 1024"
         preserveAspectRatio="xMidYMid slice"
         role="img"
