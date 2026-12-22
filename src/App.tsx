@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Traveler from './Traveler'
 
 const backdrop = `${import.meta.env.BASE_URL}art/village-woodland.webp`
 
@@ -6,9 +7,8 @@ const residents = [
   { name: 'cat-wall', x: 543, y: 383, scale: 0.65 },
   { name: 'dog-yellow', x: 1215, y: 471, scale: 0.7 },
   { name: 'caretaker', x: 793, y: 494, scale: 0.78 },
-  { name: 'dog-black', x: 772, y: 741, scale: 0.96 },
+  { name: 'dog-black', x: 780, y: 714, scale: 0.9 },
   { name: 'dog-white', x: 598, y: 877, scale: 1.08 },
-  { name: 'traveler', x: 535, y: 891, scale: 1.17 },
 ] as const
 
 function Person({ caretaker }: { caretaker: boolean }) {
@@ -61,7 +61,7 @@ function Sprite({ name, x, y, scale }: (typeof residents)[number]) {
   return (
     <g data-sprite={name} transform={`translate(${x} ${y}) scale(${scale})`}>
       <ellipse cx="7" cy="1" rx="19" ry="5" fill="#373d2f" opacity=".28" />
-      {name === 'traveler' || name === 'caretaker' ? <Person caretaker={name === 'caretaker'} />
+      {name === 'caretaker' ? <Person caretaker />
         : name === 'cat-wall' ? (
           <g>
             <path d="M-9-6q-12 2-12-7 0-8-5-7" fill="none" stroke="#67645a" strokeWidth="3" strokeLinecap="round" />
@@ -113,12 +113,13 @@ export default function App() {
         <title id="village-title">한 해의 앞뒤 · 가을 아침의 명상마을</title>
         <desc id="village-description">
           옅은 분홍빛이 감도는 숲속 마을입니다. 징검다리를 건넌 흙길은 오른쪽의 2층 명상원과 왼쪽의 숲속 산책길로 갈라집니다. 유리 다실과 흰색 숙소 뒤로 높은 나무 사이를 굽이치는 길이 보입니다.
-          여행자와 흰둥이는 입구에, 검둥이는 징검다리에, 누렁이는 명상원 데크에 있습니다. 마당에는 보살님이, 돌담에는 고양이가 있습니다.
+          여행자가 징검다리를 건너 숲길 입구로 걸어갑니다. 흰둥이는 입구에, 검둥이는 징검다리에, 누렁이는 명상원 데크에 있습니다. 마당에는 보살님이, 돌담에는 고양이가 있습니다.
         </desc>
         {imageUnavailable
           ? <FallbackLandscape />
           : <image href={backdrop} width="1536" height="1024" onError={() => setImageUnavailable(true)} />}
         {residents.map(sprite => <Sprite key={sprite.name} {...sprite} />)}
+        <Traveler animate={!imageUnavailable} />
       </svg>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#ec659f]/24 mix-blend-soft-light" />
     </main>
