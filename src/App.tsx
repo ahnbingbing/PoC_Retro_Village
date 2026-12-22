@@ -1,50 +1,52 @@
 import { useState } from 'react'
 
-const backdrop = `${import.meta.env.BASE_URL}art/village-clean.png`
+const backdrop = `${import.meta.env.BASE_URL}art/village-pixel.png`
 
 const inks: Record<string, string> = {
-  k: '#302e29', b: '#554139', h: '#362b26', s: '#b47650', p: '#edba8f',
-  i: '#f6ead2', w: '#fff8e7', g: '#aa9c87', c: '#d2c4ad', d: '#6e7166',
-  j: '#343c37', t: '#496c65', m: '#72988a', r: '#994d3e', a: '#d29850',
-  o: '#ad6e39', l: '#edbe78', e: '#696951',
+  k: '#222b2b', b: '#51443c', h: '#302e2a', s: '#a47359', p: '#dcae87',
+  i: '#dedccc', w: '#f2eee0', g: '#969e92', c: '#bcbfb1', d: '#626e6c',
+  j: '#374343', t: '#3f635b', m: '#759284', r: '#995949', a: '#ba8549',
+  o: '#8e623e', l: '#d3a66c', e: '#6f715a',
 }
 
+const pixel = 3
+
 const residents = [
-  { name: 'traveler', x: 354, y: 855, pixel: 1.75, art: [
+  { name: 'traveler', x: 333, y: 855, art: [
     '.....hhh....', '....hhhhh...', '....hpphp...', '....hpspp...', '.....ssp....',
     '....iiit....', '...immtti...', '..pmmtttp...', '..p.tttrp...', '....ittr....',
     '...cittar...', '...ciittr...', '...dddjjj...', '...dd.jj....', '...kk.kkk...',
   ] },
-  { name: 'caretaker', x: 660, y: 625, pixel: 1.5, art: [
+  { name: 'caretaker', x: 675, y: 579, art: [
     '.....hh.....', '....hhhh....', '....hpss....', '....hppp....', '.....ps.....',
     '....ccee....', '...ccceee...', '...cceep.pb.', '...eee.ppb..', '...eeed.b...',
     '....ddj.b...', '....djjb....', '....djjb....', '....kk.oa...', '......oaaa..',
   ] },
-  { name: 'dog-white', x: 387, y: 865, pixel: 1.7, art: [
+  { name: 'dog-white', x: 393, y: 864, art: [
     '..iw........ww..', '.iww.......wiww.', '.wi.......cwwiw.', '..iw.....iwwkic.',
     '...cwwwwwwwwiwk.', '...wwwwwwwwcww..', '...cwwwwwwc.....', '...gw.iw.wi.....',
     '...ci..c.cw.....',
   ] },
-  { name: 'dog-black', x: 667, y: 731, pixel: 1.6, art: [
+  { name: 'dog-black', x: 693, y: 705, art: [
     '.kj.............', '..jk.....k..k...', '...jj...kj.kk...', '..jjjjjjjjjjk...',
     '..kjjjjjjdjkk...', '..kjjjjkkcjjkk..', '..kjkk...icjkk..', '..kk.....kj..kk.',
     '.kk......kk.....',
   ] },
-  { name: 'dog-yellow', x: 1185, y: 432, pixel: 1.6, art: [
-    '.......llll.....', '......laaaal....', '...laalaolaao...', '..laaaaaaolkk...', 
+  { name: 'dog-yellow', x: 1125, y: 396, art: [
+    '.......llll.....', '......laaaal....', '...laalaolaao...', '..laaaaaaolkk...',
     '..oaaaaaaaal....', '.oaaooooalaoaa..', '...oooooooo.....',
   ] },
-  { name: 'cat-wall', x: 1164, y: 676, pixel: 1.35, art: [
+  { name: 'cat-wall', x: 1158, y: 555, art: [
     '..ddd...........', '.d..dd......k.k.', '.....d.....dkkk.', '.....d...dddedd.',
     '.....dddddddkki.', '......dddddd....', '......k..d.k....', '......k..k.k....',
   ] },
 ]
 
-function Sprite({ name, x, y, pixel, art }: (typeof residents)[number]) {
+function Sprite({ name, x, y, art }: (typeof residents)[number]) {
   return (
     <g data-sprite={name} transform={`translate(${x} ${y})`}>
-      <ellipse cx="2" cy="0.5" rx={art[0].length * pixel * 0.47} ry={pixel * 1.45} fill="#392f23" opacity=".29" />
-      <g shapeRendering="crispEdges" transform={`scale(${pixel}) translate(${-art[0].length / 2} ${-art.length})`}>
+      <path d="M-12-3H12V0H18V3H12V6H-12V3H-18V0H-12Z" fill="#263332" opacity=".36" shapeRendering="crispEdges" />
+      <g shapeRendering="crispEdges" transform={`scale(${pixel}) translate(${-Math.floor(art[0].length / 2)} ${-art.length})`}>
         {art.flatMap((row, y) => [...row].map((ink, x) => (
           inks[ink] ? <rect key={`${x}-${y}`} x={x} y={y} width="1" height="1" fill={inks[ink]} /> : null
         )))}
@@ -72,7 +74,7 @@ export default function App() {
   const [imageUnavailable, setImageUnavailable] = useState(false)
 
   return (
-    <main className="relative isolate grid h-svh min-h-0 place-items-center overflow-hidden bg-[#f4efdf]" aria-label="한 해의 앞뒤">
+    <main className="relative isolate grid h-svh min-h-0 place-items-center overflow-hidden bg-[#9ca9a1]" aria-label="한 해의 앞뒤">
       {!imageUnavailable && (
         <div
           aria-hidden="true"
@@ -95,7 +97,7 @@ export default function App() {
         </desc>
         {imageUnavailable
           ? <FallbackLandscape />
-          : <image href={backdrop} width="1536" height="1024" onError={() => setImageUnavailable(true)} />}
+          : <image href={backdrop} width="1536" height="1024" preserveAspectRatio="none" className="[image-rendering:pixelated]" onError={() => setImageUnavailable(true)} />}
         {residents.map(sprite => <Sprite key={sprite.name} {...sprite} />)}
       </svg>
     </main>
