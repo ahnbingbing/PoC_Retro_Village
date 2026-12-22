@@ -38,7 +38,7 @@ export default function RetroWalk() {
 
     const render = () => {
       const bob = state.walking && !reduced.matches ? Math.sin(state.progress * world.distance * 12) * 0.028 : 0
-      world.draw(state.progress, state.yaw, state.pitch, bob, clock)
+      world.draw(state.progress, state.yaw, state.pitch, bob, clock, state.walking && !reduced.matches)
     }
     function frame(now: number) {
       const delta = prior ? clamp((now - prior) / 1000, 0, 0.055) : 0
@@ -101,7 +101,7 @@ export default function RetroWalk() {
   function look(x: number, y: number) {
     const state = motion.current
     state.yaw = clamp(state.yaw + x, -1.36, 1.36)
-    state.pitch = clamp(state.pitch + y, -0.62, 0.48)
+    state.pitch = clamp(state.pitch + y, -1.58, 0.48)
     state.idle = 0
   }
 
@@ -110,6 +110,8 @@ export default function RetroWalk() {
     const state = motion.current
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
       look(event.key === 'ArrowLeft' ? -0.13 : 0.13, 0)
+    } else if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+      look(0, event.key === 'ArrowUp' ? 0.18 : -0.18)
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       state.walking = false
       state.progress = clamp(state.progress + (event.key === 'ArrowUp' ? 0.018 : -0.018), 0, 1)
@@ -165,7 +167,7 @@ export default function RetroWalk() {
           <div className="mx-auto flex max-w-5xl flex-wrap items-end justify-between gap-4">
             <div>
               <p aria-live="polite" className="mb-1 text-sm font-medium tracking-wide text-[#f1d5c1]">{finished ? '숲길 안쪽에 도착했어요' : location}</p>
-              <p id="walk-help" className="text-sm text-[#fff4e7]">드래그해 둘러보기 <span className="hidden sm:inline">· 방향키로 걷기와 시선 조절</span></p>
+              <p id="walk-help" className="text-sm text-[#fff4e7]">드래그로 둘러보기 <span className="hidden sm:inline">· Shift + ↓로 발 보기</span></p>
             </div>
             <div className="pointer-events-auto flex w-full gap-2 sm:w-auto">
               <button aria-pressed={retro} onClick={() => setRetro(on => !on)}

@@ -272,10 +272,12 @@ export function createWoodland(surface: HTMLElement) {
   }
   paths.forEach(makePath)
 
+  const crossingStones: typeof placements.rock = []
   for (let i = 0; i < 9; i++) {
     const t = i / 8
     plant('rock', T.MathUtils.lerp(-0.51, 1.05, t) + Math.sin(i * 1.4) * 0.15, -0.16, T.MathUtils.lerp(4.88, -1.7, t),
       range(0.57, 0.76), range(0.17, 0.24), range(0.39, 0.52), choose(['#9f9885', '#a89e8b', '#b8a992']))
+    crossingStones.push(placements.rock[placements.rock.length - 1])
   }
   for (let i = 0; i < 118; i++) {
     const x = range(-37, 37)
@@ -440,18 +442,110 @@ export function createWoodland(surface: HTMLElement) {
   instance(placements.leaf, shrub, foliage, true)
   instance(placements.fern, fern, fernMaterial, true)
 
+  const jacket = material('#55766b', { roughness: 0.96 })
+  const cuff = material('#d4c5a6', { roughness: 0.94 })
+  const skin = material('#b98061', { roughness: 0.89 })
+  const trousers = material('#45515a', { roughness: 0.98 })
+  const leather = material('#4b382c', { roughness: 0.83 })
+  const rubber = material('#302922', { roughness: 0.97 })
+  const limb = geometry(new T.CylinderGeometry(0.77, 1, 1, 10))
+  const rounded = geometry(new T.SphereGeometry(1, 12, 8))
+  const vertical = new T.Vector3(0, 1, 0)
+  const axis = new T.Vector3()
+  const meshOf = (parent: T.Object3D, shape: T.BufferGeometry, m: T.Material) => {
+    const mesh = new T.Mesh(shape, m)
+    mesh.receiveShadow = true
+    parent.add(mesh)
+    return mesh
+  }
+  function fit(mesh: T.Mesh, from: T.Vector3, to: T.Vector3, r: number) {
+    axis.subVectors(to, from)
+    mesh.position.copy(from).lerp(to, 0.5)
+    mesh.scale.set(r, axis.length(), r)
+    mesh.quaternion.setFromUnitVectors(vertical, axis.normalize())
+  }
+
+  scene.add(camera)
+  const limbs = [-1, 1].map(side => {
+    const sleeve = meshOf(camera, limb, jacket)
+    const sleeveEdge = meshOf(camera, limb, cuff)
+    const hand = new T.Group()
+    const palm = meshOf(hand, rounded, skin)
+    palm.scale.set(0.046, 0.066, 0.036)
+    const thumb = meshOf(hand, rounded, skin)
+    thumb.position.set(-side * 0.036, -0.006, -0.009)
+    thumb.rotation.z = -side * 0.36
+    thumb.scale.set(0.022, 0.036, 0.023)
+    camera.add(hand)
+
+    const thigh = meshOf(scene, limb, trousers)
+    const shin = meshOf(scene, limb, trousers)
+    const boot = new T.Group()
+    const upper = meshOf(boot, rounded, leather)
+    upper.scale.set(0.084, 0.091, 0.157)
+    upper.position.set(0, 0.091, -0.068)
+    const sole = meshOf(boot, rounded, rubber)
+    sole.scale.set(0.088, 0.033, 0.16)
+    sole.position.set(0, 0.039, -0.069)
+    scene.add(boot)
+    return { side, sleeve, sleeveEdge, hand, thigh, shin, boot }
+  })
+
   let hasRendered = false
   const aim = new T.Vector3()
   const distance = route.getLength()
-  function draw(progress: number, yaw: number, pitch: number, stride: number, time: number) {
+  const handBase = new T.Vector3()
+  const handCuff = new T.Vector3()
+  const shoulder = new T.Vector3()
+  const foot = new T.Vector3()
+  const hip = new T.Vector3()
+  const knee = new T.Vector3()
+  const ankle = new T.Vector3()
+
+  function draw(progress: number, yaw: number, pitch: number, stride: number, time: number, walking: boolean) {
     const position = route.getPointAt(progress)
     const ahead = route.getPointAt(Math.min(1, progress + 6.1 / distance))
     const behind = route.getPointAt(Math.max(0, progress - 1.8 / distance))
-    const angle = Math.atan2(ahead.x - behind.x, -(ahead.z - behind.z)) + yaw
+    const angle = Math.atan2(ahead.x - behind.x, -(ahead.z - behind.z))
     const bridge = T.MathUtils.smoothstep(position.z, -2.7, -1) * (1 - T.MathUtils.smoothstep(position.z, 4.4, 6.3))
     camera.position.set(position.x, 1.69 - 0.12 * bridge + stride, position.z)
-    aim.set(position.x + Math.sin(angle) * 6, camera.position.y - 0.49 + pitch * 6, position.z - Math.cos(angle) * 6)
+    aim.set(position.x + Math.sin(angle + yaw) * 6, camera.position.y - 0.49 + pitch * 6, position.z - Math.cos(angle + yaw) * 6)
     camera.lookAt(aim)
+
+    const travel = progress * distance
+    const gait = 1.36
+    const screenEdge = Math.min(camera.aspect, 1.35) * Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+    for (const { side, sleeve, sleeveEdge, hand, thigh, shin, boot } of limbs) {
+      const step = travel / gait + (side === 1 ? 0.5 : 0)
+      const phase = step % 1
+      const armSwing = walking ? Math.cos(step * Math.PI * 2) : 0
+      handBase.set(side * screenEdge * 0.69, -0.43 + armSwing * 0.055, -0.95 - armSwing * 0.17)
+      handCuff.copy(handBase).add(new T.Vector3(side * 0.027, -0.047, 0.074))
+      shoulder.set(side * (screenEdge * 0.84 + 0.12), -0.68, -0.35)
+      fit(sleeve, shoulder, handCuff, 0.088)
+      fit(sleeveEdge, handCuff, handBase, 0.063)
+      hand.position.copy(handBase)
+      hand.rotation.set(-0.92 + armSwing * 0.22, side * -0.24, side * -0.12)
+
+      const swingPhase = walking ? T.MathUtils.smoothstep(phase, 0.58, 1) : 0
+      const footTravel = walking ? travel + (0.40 - phase * gait) + swingPhase * gait : travel + 0.13
+      route.getPointAt(T.MathUtils.clamp(footTravel / distance, 0, 1), foot)
+      foot.x += Math.cos(angle) * side * 0.105
+      foot.z += Math.sin(angle) * side * 0.105
+      let floor = groundY(foot.x, foot.z) + 0.023
+      for (const stone of crossingStones) {
+        const radius = ((stone.x - foot.x) / stone.sx) ** 2 + ((stone.z - foot.z) / stone.sz) ** 2
+        if (radius < 1) floor = Math.max(floor, stone.y + stone.sy * Math.sqrt(1 - radius))
+      }
+      foot.y = floor + Math.sin(swingPhase * Math.PI) * 0.13
+      boot.position.copy(foot)
+      boot.rotation.set(-Math.sin(swingPhase * Math.PI) * 0.32, -angle, 0)
+      hip.set(position.x + Math.cos(angle) * side * 0.113, camera.position.y - 0.72, position.z + Math.sin(angle) * side * 0.113)
+      ankle.copy(foot).add(new T.Vector3(0, 0.14, 0))
+      knee.copy(hip).lerp(ankle, 0.51).addScaledVector(new T.Vector3(Math.sin(angle), 0, -Math.cos(angle)), 0.12)
+      fit(thigh, hip, knee, 0.105)
+      fit(shin, knee, ankle, 0.08)
+    }
     waterTile.offset.x = time * 0.045
     rippleMap.offset.set(time * 0.072, Math.sin(time * 0.75) * 0.028)
     if (!hasRendered) renderer.shadowMap.needsUpdate = true
