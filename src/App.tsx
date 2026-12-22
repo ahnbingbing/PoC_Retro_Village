@@ -1,14 +1,14 @@
 import { useState } from 'react'
 
-const backdrop = `${import.meta.env.BASE_URL}art/village-modern.webp`
+const backdrop = `${import.meta.env.BASE_URL}art/village-lodge.webp`
 
 const residents = [
-  { name: 'dog-yellow', x: 1124, y: 401, scale: 0.7 },
-  { name: 'cat-wall', x: 586, y: 444, scale: 0.72 },
-  { name: 'caretaker', x: 936, y: 447, scale: 0.78 },
-  { name: 'dog-black', x: 686, y: 714, scale: 0.96 },
-  { name: 'traveler', x: 335, y: 826, scale: 1.17 },
-  { name: 'dog-white', x: 386, y: 847, scale: 1.08 },
+  { name: 'dog-yellow', x: 1165, y: 481, scale: 0.7 },
+  { name: 'caretaker', x: 832, y: 493, scale: 0.78 },
+  { name: 'cat-wall', x: 568, y: 504, scale: 0.72 },
+  { name: 'dog-black', x: 704, y: 686, scale: 0.96 },
+  { name: 'traveler', x: 288, y: 884, scale: 1.17 },
+  { name: 'dog-white', x: 338, y: 891, scale: 1.08 },
 ] as const
 
 function Person({ caretaker }: { caretaker: boolean }) {
@@ -82,8 +82,9 @@ function FallbackLandscape() {
       <path d="M0 547Q295 366 551 555T1033 463Q1280 312 1536 331V1024H0Z" fill="#79876b"/>
       <path d="M432 582Q590 726 841 761T1510 1024" fill="none" stroke="#8ba8a3" strokeWidth="110"/>
       <path d="M176 1024Q255 888 592 765T868 551Q953 463 1110 437" fill="none" stroke="#efe0be" strokeWidth="47"/>
-      <path d="M989 406h265v28H989zm33-54h193v55h-193zM259 769h23v80h-23zm142 0h23v80h-23z" fill="#815d43"/>
-      <path d="M978 354q48-20 65-54h156q16 35 64 54ZM229 773q26-17 35-42h157q12 25 34 42Z" fill="#292d29"/>
+      <path d="M965 326 1103 212 1241 326v120H965Z" fill="#815d43"/>
+      <path d="m951 330 152-133 152 133-14 11-138-121-138 121Z" fill="#394449"/>
+      <path d="M987 376h232v60H987zm38-61h36v42h-36zm60 0h36v42h-36zm60 0h36v42h-36z" fill="#e0c49a"/>
     </g>
   )
 }
@@ -110,8 +111,8 @@ export default function App() {
       >
         <title id="village-title">한 해의 앞뒤 · 가을 아침의 명상마을</title>
         <desc id="village-description">
-          옅은 분홍빛이 감도는 마을에서, 입구의 흙길이 징검다리를 건너 넓은 유리창과 나무 데크가 있는 명상원으로 이어집니다.
-          여행자와 흰둥이는 산문에, 검둥이는 징검다리에, 누렁이는 마루 밑에 있습니다. 마당에는 보살님이, 돌담에는 고양이가 있습니다.
+          옅은 분홍빛이 감도는 마을에서, 입구의 흙길이 징검다리를 건너 박공지붕이 있는 2층 명상원으로 이어집니다. 건너편에는 흰색 2층 숙소와 유리 다실이 있습니다.
+          여행자와 흰둥이는 입구에, 검둥이는 징검다리에, 누렁이는 명상원 데크에 있습니다. 마당에는 보살님이, 돌담에는 고양이가 있습니다.
         </desc>
         {imageUnavailable
           ? <FallbackLandscape />
