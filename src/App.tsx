@@ -1,17 +1,50 @@
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
 import Traveler from './Traveler'
 
 const backdrop = `${import.meta.env.BASE_URL}art/village-woodland.webp`
+const portraitBackdrop = `${import.meta.env.BASE_URL}art/village-portrait.webp`
+const portraitMedia = '(max-aspect-ratio: 3/5)'
 const WoodlandWalk = lazy(() => import('./WoodlandWalk'))
 const RetroWalk = lazy(() => import('./RetroWalk'))
 
-const residents = [
+type Resident = {
+  name: 'cat-wall' | 'caretaker' | 'dog-white' | 'dog-black' | 'dog-yellow'
+  x: number
+  y: number
+  scale: number
+}
+
+const residents: Resident[] = [
   { name: 'cat-wall', x: 543, y: 383, scale: 0.65 },
   { name: 'dog-yellow', x: 1215, y: 471, scale: 0.7 },
   { name: 'caretaker', x: 793, y: 494, scale: 0.78 },
   { name: 'dog-black', x: 780, y: 714, scale: 0.9 },
   { name: 'dog-white', x: 598, y: 877, scale: 1.08 },
+]
+
+const portraitResidents: Resident[] = [
+  { name: 'cat-wall', x: 77, y: 243, scale: 0.35 },
+  { name: 'dog-yellow', x: 282, y: 273, scale: 0.43 },
+  { name: 'caretaker', x: 309, y: 310, scale: 0.43 },
+  { name: 'dog-black', x: 200, y: 500, scale: 0.42 },
+  { name: 'dog-white', x: 263, y: 682, scale: 0.52 },
+]
+
+const portraitRoute = [
+  [247, 692], [248, 672], [246, 651], [243, 631], [236, 611], [223, 591],
+  [203, 569], [208, 550], [189, 536], [202, 520], [195, 503], [205, 486],
+  [202, 467], [208, 448], [215, 428], [215, 407], [208, 389], [191, 376],
+  [173, 366], [154, 359],
 ] as const
+
+function subscribeToPortrait(onChange: () => void) {
+  const media = window.matchMedia(portraitMedia)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+
+const isPortrait = () => window.matchMedia(portraitMedia).matches
+const landscapeSnapshot = () => false
 
 function Person({ caretaker }: { caretaker: boolean }) {
   return (
@@ -59,7 +92,7 @@ function Dog({ name }: { name: keyof typeof dogCoats }) {
   )
 }
 
-function Sprite({ name, x, y, scale }: (typeof residents)[number]) {
+function Sprite({ name, x, y, scale }: Resident) {
   return (
     <g data-sprite={name} transform={`translate(${x} ${y}) scale(${scale})`}>
       <ellipse cx="7" cy="1" rx="19" ry="5" fill="#373d2f" opacity=".28" />
@@ -93,20 +126,17 @@ function FallbackLandscape() {
 }
 
 function Panorama() {
-  const [imageUnavailable, setImageUnavailable] = useState(false)
+  const portrait = useSyncExternalStore(subscribeToPortrait, isPortrait, landscapeSnapshot)
+  const imagePath = portrait ? portraitBackdrop : backdrop
+  const [failedImage, setFailedImage] = useState<string | null>(null)
+  const imageUnavailable = failedImage === imagePath
+  const [width, height] = portrait ? [384, 896] : [1536, 1024]
 
   return (
-    <div className="absolute inset-0 isolate grid grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] place-items-center overflow-hidden bg-[#98ab8b]">
-      {!imageUnavailable && (
-        <div
-          aria-hidden="true"
-          className="absolute -inset-10 -z-10 scale-105 bg-cover bg-center opacity-55 blur-2xl"
-          style={{ backgroundImage: `url("${backdrop}")` }}
-        />
-      )}
+    <div className="absolute inset-0 isolate overflow-hidden bg-[#29352e]">
       <svg
-        className="block h-full w-full [@media(min-aspect-ratio:19/10)]:w-auto [@media(max-width:640px),(max-aspect-ratio:5/4),(pointer:coarse)]:h-[min(100svh,66.6667vw)] [@media(max-width:640px),(max-aspect-ratio:5/4),(pointer:coarse)]:w-[min(100vw,150svh)]"
-        viewBox="0 0 1536 1024"
+        className="block h-full w-full"
+        viewBox={`0 0 ${width} ${height}`}
         preserveAspectRatio="xMidYMid slice"
         role="img"
         aria-labelledby="village-title village-description"
@@ -117,11 +147,15 @@ function Panorama() {
           옅은 분홍빛이 감도는 숲속 마을입니다. 징검다리를 건넌 흙길은 오른쪽의 2층 명상원과 왼쪽의 숲속 산책길로 갈라집니다. 유리 다실과 흰색 숙소 뒤로 높은 나무 사이를 굽이치는 길이 보입니다.
           여행자가 징검다리를 건너 숲길 입구로 걸어갑니다. 흰둥이는 입구에, 검둥이는 징검다리에, 누렁이는 명상원 데크에 있습니다. 마당에는 보살님이, 돌담에는 고양이가 있습니다.
         </desc>
-        {imageUnavailable
-          ? <FallbackLandscape />
-          : <image href={backdrop} width="1536" height="1024" onError={() => setImageUnavailable(true)} />}
-        {residents.map(sprite => <Sprite key={sprite.name} {...sprite} />)}
-        <Traveler animate={!imageUnavailable} />
+        {imageUnavailable ? (
+          <svg width={width} height={height} viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice">
+            <FallbackLandscape />
+          </svg>
+        ) : (
+          <image key={imagePath} href={imagePath} width={width} height={height} onError={() => setFailedImage(imagePath)} />
+        )}
+        {(portrait ? portraitResidents : residents).map(sprite => <Sprite key={sprite.name} {...sprite} />)}
+        <Traveler key={imagePath} animate={!imageUnavailable} route={portrait ? portraitRoute : undefined} scale={portrait ? 0.46 : 1} />
       </svg>
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#ec659f]/24 mix-blend-soft-light" />
     </div>

@@ -4,7 +4,7 @@ type Point = readonly [number, number]
 type Vec = readonly [number, number, number]
 
 // Footfalls are registered to the visible tops of the stepping stones and to the trail.
-const route: Point[] = [
+const landscapeRoute: Point[] = [
   [614, 838], [653, 811], [689, 785], [731, 767], [771, 742],
   [808, 717], [849, 695], [885, 672], [919, 638], [941, 609],
   [962, 576], [930, 548], [890, 534], [853, 520], [818, 505],
@@ -39,7 +39,7 @@ const colors = {
   straps: [106, 77, 56],
 } satisfies Record<string, Vec>
 
-function walkFrame(progress: number) {
+function walkFrame(progress: number, route: readonly Point[], scale: number) {
   const last = route.length - 1
   const step = progress * (last + 1)
   const index = Math.min(last, Math.floor(step))
@@ -51,7 +51,7 @@ function walkFrame(progress: number) {
   const headingIn = index === 0 ? [c[0] - b[0], c[1] - b[1]] : [b[0] - a[0], b[1] - a[1]]
   const headingOut = index === last ? headingIn : [c[0] - b[0], c[1] - b[1]]
   const yaw = Math.atan2(mix(headingIn[1], headingOut[1], phase) / pitch, mix(headingIn[0], headingOut[0], phase))
-  const size = mix(1.12, 0.87, clamp((route[0][1] - position[1]) / (route[0][1] - route[last][1])))
+  const size = scale * mix(1.12, 0.87, clamp((route[0][1] - position[1]) / (route[0][1] - route[last][1])))
   const gait = Math.min(1, step * 2, (last + 1 - step) * 2)
 
   function anchor(at: number, side: number): Point {
@@ -150,7 +150,7 @@ function travelerMesh({ yaw, feet, swing }: ReturnType<typeof walkFrame>) {
   return faces.sort((a, b) => a.depth - b.depth)
 }
 
-export default function Traveler({ animate }: { animate: boolean }) {
+export default function Traveler({ animate, route = landscapeRoute, scale = 1 }: { animate: boolean; route?: readonly Point[]; scale?: number }) {
   const [progress, setProgress] = useState(0)
 
   useEffect(() => {
@@ -178,7 +178,7 @@ export default function Traveler({ animate }: { animate: boolean }) {
     }
   }, [animate])
 
-  const pose = walkFrame(animate ? progress : 0)
+  const pose = walkFrame(animate ? progress : 0, route, scale)
   const faces = travelerMesh(pose)
   return (
     <g data-sprite="traveler" transform={`translate(${pose.position.join(' ')}) scale(${pose.size})`}>
