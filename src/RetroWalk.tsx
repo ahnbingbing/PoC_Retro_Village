@@ -96,7 +96,7 @@ export default function RetroWalk() {
     const render = () => {
       const bob = state.walking && !reduced.matches ? Math.sin(state.progress * world.distance * 12) * 0.028 : 0
       world.draw(state.progress, state.yaw, state.pitch, bob, clock, state.walking && !reduced.matches, {
-        stage: state.stage, elapsed: state.elapsed, time: clock, reduced: reduced.matches, pebbleTaken: state.pebbleTaken,
+        stage: state.stage, elapsed: state.elapsed, time: clock, reduced: reduced.matches, pebbleTaken: state.pebbleTaken, moving: state.walking,
       })
     }
     function frame(now: number) {

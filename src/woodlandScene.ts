@@ -19,11 +19,11 @@ export function createWoodland(surface: HTMLElement) {
   surface.append(renderer.domElement)
 
   const scene = new T.Scene()
-  scene.background = new T.Color('#d4d5d2')
-  scene.fog = new T.FogExp2('#c6cec7', 0.023)
+  scene.background = new T.Color('#ccd5d3')
+  scene.fog = new T.FogExp2('#becac4', 0.020)
   const camera = new T.PerspectiveCamera(57, 1, 0.065, 115)
-  const ambient = new T.HemisphereLight('#eef4ff', '#55493e', 1.83)
-  const sun = new T.DirectionalLight('#ffe0bb', 2.62)
+  const ambient = new T.HemisphereLight('#e1edf5', '#675745', 1.52)
+  const sun = new T.DirectionalLight('#ffe5c2', 2.74)
   sun.position.set(-14, 19, 7)
   sun.target.position.set(0, 0, -8)
   sun.castShadow = true
@@ -116,7 +116,7 @@ export function createWoodland(surface: HTMLElement) {
   }
   const mossMap = texture('#5d6943', ['#34432c', '#a39461', '#4a5940', '#857049', '#b6986e'])
   const dirtMap = texture('#af946f', ['#7f694d', '#dac6a5', '#655c43', '#beaa83', '#cab28e'])
-  const moss = material('#ffffff', { map: mossMap, bumpMap: mossMap, bumpScale: 0.075 })
+  const moss = material('#ffffff', { map: mossMap, bumpMap: mossMap, bumpScale: 0.09, vertexColors: true })
   const dirt = material('#ffffff', { map: dirtMap, bumpMap: dirtMap, bumpScale: 0.055, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
   const waterTile = texture('#477779', ['#9ca59a', '#a4bcac', '#294f57', '#799ca2', '#adc1ab'], 'water')
   waterTile.repeat.set(1, 0.62)
@@ -133,7 +133,42 @@ export function createWoodland(surface: HTMLElement) {
   const stoneWall = material('#e1d2bb', { map: masonry, bumpMap: masonry, bumpScale: 0.045 })
   const plaster = material('#d9c6b3')
   const roof = material('#494c52', { roughness: 0.56 })
-  const glass = material('#aa8769', { emissive: '#9f6741', emissiveIntensity: 0.45, roughness: 0.26, metalness: 0.15 })
+  const glassCanvas = document.createElement('canvas')
+  glassCanvas.width = 192
+  glassCanvas.height = 192
+  const reflection = glassCanvas.getContext('2d')
+  if (reflection) {
+    const sky = reflection.createLinearGradient(13, 0, 145, 190)
+    sky.addColorStop(0, '#b9cecc')
+    sky.addColorStop(0.34, '#899c94')
+    sky.addColorStop(0.65, '#776d53')
+    sky.addColorStop(1, '#ab8459')
+    reflection.fillStyle = sky
+    reflection.fillRect(0, 0, 192, 192)
+    for (let i = 0; i < 12; i++) {
+      const x = i * 21 + Math.sin(i * 7) * 8
+      const height = 26 + ((i * 17) % 52)
+      reflection.fillStyle = i % 2 ? '#53665e50' : '#4a605950'
+      reflection.beginPath()
+      reflection.moveTo(x, 101 - height)
+      reflection.lineTo(x + 18, 108)
+      reflection.lineTo(x - 15, 108)
+      reflection.closePath()
+      reflection.fill()
+    }
+    reflection.fillStyle = '#eaf1dc3b'
+    reflection.beginPath()
+    reflection.moveTo(16, 0)
+    reflection.lineTo(96, 0)
+    reflection.lineTo(37, 192)
+    reflection.lineTo(2, 192)
+    reflection.closePath()
+    reflection.fill()
+  }
+  const glassMap = new T.CanvasTexture(glassCanvas)
+  glassMap.colorSpace = T.SRGBColorSpace
+  textures.push(glassMap)
+  const glass = material('#e7d2b0', { map: glassMap, emissive: '#a0663e', emissiveIntensity: 0.23, roughness: 0.30, metalness: 0.13 })
   const roofEdge = material('#65646a')
 
   function geometry(g: T.BufferGeometry) {
@@ -141,41 +176,123 @@ export function createWoodland(surface: HTMLElement) {
     return g
   }
   const box = geometry(new T.BoxGeometry(1, 1, 1))
-  const boulder = geometry(new T.IcosahedronGeometry(1, 2))
-  const canopy = geometry(new T.ConeGeometry(1, 1, 18, 5))
+  function tintGeometry(g: T.BufferGeometry, tint: (x: number, y: number, z: number) => [number, number, number]) {
+    const position = g.getAttribute('position')
+    const colors: number[] = []
+    for (let i = 0; i < position.count; i++) colors.push(...tint(position.getX(i), position.getY(i), position.getZ(i)))
+    g.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+    return g
+  }
+  const boulder = geometry(new T.IcosahedronGeometry(1, 3))
+  const rockVertices = boulder.getAttribute('position')
+  for (let i = 0; i < rockVertices.count; i++) {
+    const x = rockVertices.getX(i), y = rockVertices.getY(i), z = rockVertices.getZ(i)
+    const uneven = 1 + Math.sin(x * 7 + y * 4) * 0.065 + Math.sin(z * 11 - y * 6) * 0.035
+    rockVertices.setXYZ(i, x * uneven, y * (0.985 + Math.sin(z * 7 + x * 4) * 0.035), z * uneven)
+  }
+  boulder.computeVertexNormals()
+  tintGeometry(boulder, (x, y, z) => {
+    const vein = Math.sin(15 * y + x * 8 - z * 5 + Math.sin(z * 12) * 0.75)
+    const lichen = T.MathUtils.smoothstep(Math.sin(x * 10 + z * 3) * Math.cos(z * 8 - y * 3) + y * 0.46, 0.45, 0.81)
+    const value = 0.79 + 0.14 * y + 0.08 * vein
+    return [value * (1 - lichen * 0.15), value * (1 - lichen * 0.03), value * (1 - lichen * 0.23)]
+  })
+  const canopy = geometry(new T.LatheGeometry([
+    [0, -.51], [.37, -.48], [.74, -.43], [.98, -.32], [.79, -.26], [.70, -.17], [.75, -.11],
+    [.52, -.04], [.56, .03], [.36, .11], [.41, .17], [.26, .27], [.28, .31], [0, .53],
+  ].map(([r, h]) => new T.Vector2(r,h)), 34))
   const crownVertices = canopy.getAttribute('position')
   for (let i = 0; i < crownVertices.count; i++) {
     const x = crownVertices.getX(i), y = crownVertices.getY(i), z = crownVertices.getZ(i)
     const a = Math.atan2(z, x)
-    const branch = 1 + 0.23 * Math.cos(a * 6) + 0.11 * Math.cos(a * 9 + y * 10)
-    crownVertices.setXYZ(i, x * branch + y * 0.11, y + 0.15 * (1 - y) * Math.sin(a * 6) * Math.min(1, Math.hypot(x, z)), z * branch)
+    const branch = 1 + 0.21 * Math.cos(a * 6 + y * 7) + 0.11 * Math.cos(a * 11 + y * 13)
+    crownVertices.setXYZ(i, x * branch + y * 0.075, y + 0.104 * (1 - y) * Math.sin(a * 6) * Math.min(1, Math.hypot(x, z)), z * branch)
   }
   canopy.computeVertexNormals()
-  const trunk = geometry(new T.CylinderGeometry(0.36, 1, 1, 12, 3))
-  const shrub = geometry(new T.IcosahedronGeometry(1, 1))
+  tintGeometry(canopy, (x, y, z) => {
+    const needles = 0.78 + 0.19 * Math.sin(x * 18 + z * 21 + y * 10) + 0.19 * y + 0.11 * Math.hypot(x, z)
+    return [needles * 1.03, needles * 1.08, needles * 0.94]
+  })
+  const trunk = geometry(new T.CylinderGeometry(0.33, 1, 1, 16, 5))
+  const branchBark = trunk.getAttribute('position')
+  for (let i = 0; i < branchBark.count; i++) {
+    const x = branchBark.getX(i), y = branchBark.getY(i), z = branchBark.getZ(i)
+    const a = Math.atan2(z, x)
+    const scale = 1 + 0.14 * Math.cos(5 * a + 2 * y) + (1 - T.MathUtils.smoothstep(y, -0.5, -0.29)) * 0.35 * Math.cos(3 * a) ** 2
+    branchBark.setXYZ(i, x * scale + (y + 0.5) * 0.19, y, z * scale)
+  }
+  trunk.computeVertexNormals()
+  const shrub = geometry(new T.IcosahedronGeometry(1, 2))
+  tintGeometry(shrub, (x, y, z) => {
+    const tone = 0.82 + 0.16 * y + 0.13 * Math.sin(x * 21 + y * 9 + z * 17)
+    return [tone * 1.06, tone * 1.04, tone * 0.87]
+  })
   const fern = geometry(new T.BufferGeometry())
   const fronds: number[] = []
+  const fernColors: number[] = []
   for (let branch = 0; branch < 6; branch++) {
     const a = branch * Math.PI / 3 + branch * 0.11
     const c = Math.cos(a), s = Math.sin(a)
-    const place = (t: number, offset: number) => [t * c - offset * s, 0.68 * Math.sin(t * Math.PI * 0.75), t * s + offset * c]
-    for (let j = 1; j <= 9; j++) {
-      const t = j / 10
+    const place = (t: number, offset: number, lift = 0) => [t * c - offset * s, (0.47 + branch * 0.033) * Math.sin(t * Math.PI * 0.83) - Math.abs(offset) * .15 + lift, t * s + offset * c]
+    function triangle(a: number[], b: number[], c: number[], shade: number) {
+      fronds.push(...a, ...b, ...c)
+      for (const tint of [shade * .81, shade, shade * .93]) fernColors.push(tint * 1.04, tint, tint * .73)
+    }
+    for (let j = 1; j <= 13; j++) {
+      const t = j / 14
+      triangle(place(t - .07, 0.006, .003), place(t - .07, -.006, .003), place(t + .015, .004, .003), 1.01)
       for (const side of [-1, 1]) {
-        const blade = side * (0.17 * Math.sin(Math.PI * t) * (1 - t * 0.36))
-        fronds.push(...place(t - 0.055, 0), ...place(t + 0.035, blade), ...place(t + 0.045, 0))
+        const blade = side * (0.205 * Math.sin(Math.PI * t) * (1 - t * 0.30))
+        const rib = place(t + .041, blade * .63, .013)
+        const base = place(t - .017, 0)
+        const tip = place(t + .099, blade)
+        triangle(base, place(t + .009, blade * .59), rib, .74 + t * .23)
+        triangle(base, rib, place(t + .067, blade * .50), .62 + t * .21)
+        triangle(rib, place(t + .009, blade * .59), tip, .90 + t * .14)
+        triangle(rib, tip, place(t + .067, blade * .50), .77 + t * .15)
       }
     }
   }
   fern.setAttribute('position', new T.Float32BufferAttribute(fronds, 3))
+  fern.setAttribute('color', new T.Float32BufferAttribute(fernColors, 3))
   fern.computeVertexNormals()
-  const needles = material('#ffffff', { flatShading: true })
+  const needles = material('#f4ffe7', { vertexColors: true })
   const pineBark = material('#ad9e8c', { map: grain, bumpMap: grain, bumpScale: 0.085 })
-  const rock = material('#f1ede1', { flatShading: true })
-  const foliage = material('#ffffff', { flatShading: true })
-  const fernMaterial = material('#ffffff', { side: T.DoubleSide })
+  const rock = material('#f1ede1', { flatShading: true, vertexColors: true })
+  const foliage = material('#ffffff', { flatShading: true, vertexColors: true })
+  const fernMaterial = material('#ffffff', { side: T.DoubleSide, vertexColors: true })
+  const grassMaterial = material('#ffffff', { side: T.DoubleSide, vertexColors: true })
+  const grass = geometry(new T.BufferGeometry())
+  const blades: number[] = []
+  const bladeTints: number[] = []
+  for (let i = 0; i < 8; i++) {
+    const angle = i * 2.39996
+    const dx = Math.cos(angle), dz = Math.sin(angle)
+    const height = 0.32 + ((i * 5) % 7) * 0.095
+    const lean = 0.24 + ((i * 73) % 10) * 0.034
+    const start = [dz * .057, 0, -dx * .057]
+    const end = [-dz * .057, 0, dx * .057]
+    const midA = [dx * lean * .38 + dz * .039, height * .56, dz * lean * .38 - dx * .039]
+    const midB = [dx * lean * .38 - dz * .039, height * .56, dz * lean * .38 + dx * .039]
+    const tip = [dx * lean, height, dz * lean]
+    blades.push(...start, ...end, ...midA, ...midA, ...end, ...midB, ...midA, ...midB, ...tip)
+    for (const value of [.50, .53, .80, .80, .53, .74, .80, .74, 1.13]) bladeTints.push(value, value, value * .83)
+  }
+  grass.setAttribute('position', new T.Float32BufferAttribute(blades, 3))
+  grass.setAttribute('color', new T.Float32BufferAttribute(bladeTints, 3))
+  grass.computeVertexNormals()
+  const fallenLeaf = geometry(new T.BufferGeometry())
+  fallenLeaf.setAttribute('position', new T.Float32BufferAttribute([
+    -.45, 0, -.18, -.16, .07, -.47, .045, .11, -.03,
+    -.16, .07, -.47, .35, .025, -.13, .045, .11, -.03,
+    .35, .025, -.13, .49, .01, .31, .045, .11, -.03,
+    .49, .01, .31, -.19, .02, .41, .045, .11, -.03,
+    -.19, .02, .41, -.45, 0, -.18, .045, .11, -.03,
+  ], 3))
+  fallenLeaf.computeVertexNormals()
+  const leafLitter = material('#ffffff', { side: T.DoubleSide, flatShading: true })
   const placements: { [kind: string]: { x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; color: string }[] } = {
-    trunk: [], canopy: [], rock: [], leaf: [], fern: [],
+    trunk: [], canopy: [], rock: [], leaf: [], fern: [], grass: [], litter: [],
   }
   function plant(kind: keyof typeof placements, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, yaw = range(-Math.PI, Math.PI)) {
     placements[kind].push({ x, y, z, sx, sy, sz, yaw, color })
@@ -194,6 +311,11 @@ export function createWoodland(surface: HTMLElement) {
         const edge = Math.min(j, columns - j)
         const tone = 0.94 + 0.058 * Math.sin(x * 3.1 + z * 2.7)
         colors.push(tone, tone, tone, Math.min(1, edge / 1.6))
+      } else if (m.vertexColors) {
+        const variation = Math.sin(x * .98 + z * .47) * Math.cos(z * .79 - x * .26)
+        const patch = Math.sin(z * 1.23 + x * .2) * Math.cos(x * 1.06 - z * .43)
+        const shade = .89 + variation * .1 + patch * .07
+        colors.push(shade + patch * .02, shade - patch * .015, shade - .045 + .035 * variation)
       }
       if (i < rows && j < columns) {
         const a = i * (columns + 1) + j
@@ -203,7 +325,7 @@ export function createWoodland(surface: HTMLElement) {
     const g = geometry(new T.BufferGeometry())
     g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-    if (feather) g.setAttribute('color', new T.Float32BufferAttribute(colors, 4))
+    if (colors.length) g.setAttribute('color', new T.Float32BufferAttribute(colors, feather ? 4 : 3))
     g.setIndex(indices)
     g.computeVertexNormals()
     const mesh = new T.Mesh(g, m)
@@ -420,6 +542,26 @@ export function createWoodland(surface: HTMLElement) {
   for (const [x, z, size] of [[-1.65, 9.2, 0.62], [1.4, 8.3, 0.54], [-1.8, 6.1, 0.53], [2.2, -3.2, 0.66], [-0.1, -4.6, 0.49], [-4.3, -14.8, 0.59], [-9.1, -17.4, 0.58]]) {
     plant('fern', x, groundY(x, z) + 0.065, z, size, size, size, choose(understory))
   }
+  const detailTrail = route.getSpacedPoints(165)
+  for (let i = 2; i < detailTrail.length - 2; i++) {
+    const p = detailTrail[i], prev = detailTrail[i - 1], next = detailTrail[i + 1]
+    const length = Math.hypot(next.x - prev.x, next.z - prev.z)
+    const rightX = -(next.z - prev.z) / length, rightZ = (next.x - prev.x) / length
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 3; j++) {
+        const offset = side * range(0.86, 3.3)
+        const x = p.x + rightX * offset, z = p.z + rightZ * offset
+        if ((z > farBank(x) && z < nearBank(x)) || inClearing(x, z, 0.05)) continue
+        const s = range(.075, j === 0 ? .27 : .42)
+        plant('grass', x, groundY(x, z) + .009, z, s * range(.78, 1.35), s * range(.74, 1.3), s, choose(['#677445','#78885a','#596d43','#9b9263','#534f35']))
+      }
+      const offset = side * range(0.35, 2.2)
+      const x = p.x + rightX * offset, z = p.z + rightZ * offset
+      if (z > farBank(x) - .11 && z < nearBank(x) + .1) continue
+      const s = range(.042, .105)
+      plant('litter', x, groundY(x, z) + .03, z, s, s, s * range(.9, 1.7), choose(['#9b7144','#baa074','#c28e45','#87604c','#754f34']))
+    }
+  }
 
   const proxy = new T.Object3D()
   const color = new T.Color()
@@ -442,6 +584,8 @@ export function createWoodland(surface: HTMLElement) {
   instance(placements.rock, boulder, rock, true)
   instance(placements.leaf, shrub, foliage, true)
   instance(placements.fern, fern, fernMaterial, true)
+  instance(placements.grass, grass, grassMaterial, false)
+  instance(placements.litter, fallenLeaf, leafLitter, false)
 
   const guide = createGuide(scene, camera, route, groundY)
   const jacket = material('#55766b', { roughness: 0.96 })
