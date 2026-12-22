@@ -1,6 +1,6 @@
 import { useState } from 'react'
 
-const backdrop = `${import.meta.env.BASE_URL}art/village-rose.webp`
+const backdrop = `${import.meta.env.BASE_URL}art/village-cel.webp`
 
 const residents = [
   { name: 'caretaker', x: 701, y: 437, scale: 0.78 },
@@ -76,8 +76,8 @@ function Sprite({ name, x, y, scale }: (typeof residents)[number]) {
 function FallbackLandscape() {
   return (
     <g>
-      <rect width="1536" height="1024" fill="#efe0e7" />
-      <path d="M0 238 195 116 354 209 648 91 918 217 1195 126 1536 260V1024H0Z" fill="#bcb7c4"/>
+      <rect width="1536" height="1024" fill="#f4efdf" />
+      <path d="M0 238 195 116 354 209 648 91 918 217 1195 126 1536 260V1024H0Z" fill="#c2cac0"/>
       <path d="M0 345 229 240 415 330 781 217 946 335 1232 205 1536 302V1024H0Z" fill="#a7b6a8"/>
       <path d="M0 547Q295 366 551 555T1033 463Q1280 312 1536 331V1024H0Z" fill="#79876b"/>
       <path d="M432 582Q590 726 841 761T1510 1024" fill="none" stroke="#8ba8a3" strokeWidth="110"/>
@@ -110,7 +110,7 @@ export default function App() {
       >
         <title id="village-title">한 해의 앞뒤 · 가을 아침의 명상마을</title>
         <desc id="village-description">
-          옅은 분홍빛 하늘 아래, 산문에서 시작된 흙길이 징검다리를 건너 햇빛이 드는 명상원 마루로 이어집니다.
+          옅은 분홍빛이 감도는 마을에서, 산문의 흙길이 징검다리를 건너 명상원 마루로 이어집니다.
           여행자와 흰둥이는 산문에, 검둥이는 징검다리에, 누렁이는 마루 밑에 있습니다. 마당에는 보살님이, 돌담에는 고양이가 있습니다.
         </desc>
         {imageUnavailable
@@ -118,6 +118,7 @@ export default function App() {
           : <image href={backdrop} width="1536" height="1024" onError={() => setImageUnavailable(true)} />}
         {residents.map(sprite => <Sprite key={sprite.name} {...sprite} />)}
       </svg>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#ec659f]/24 mix-blend-soft-light" />
     </main>
   )
 }
