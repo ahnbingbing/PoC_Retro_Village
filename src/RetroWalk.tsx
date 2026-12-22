@@ -4,6 +4,7 @@ import { createWoodland } from './woodlandScene'
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 const photos = `${import.meta.env.BASE_URL}art/village-woodland.webp`
 const labelFor = (progress: number) => progress < 0.18 ? '개울 앞' : progress < 0.36 ? '징검다리' : progress < 0.62 ? '마을 어귀' : '숲속 산책길'
+const grain = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156" viewBox="0 0 156 156"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".81" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="156" height="156" filter="url(#g)"/></svg>')}")`
 
 export default function RetroWalk() {
   const surface = useRef<HTMLDivElement>(null)
@@ -11,6 +12,7 @@ export default function RetroWalk() {
   const [walking, setWalking] = useState(false)
   const [finished, setFinished] = useState(false)
   const [location, setLocation] = useState('개울 앞')
+  const [retro, setRetro] = useState(true)
   const motion = useRef({ progress: 0, yaw: 0, pitch: 0, walking: false, idle: 0 })
   const drag = useRef<{ id: number; x: number; y: number } | null>(null)
 
@@ -134,20 +136,26 @@ export default function RetroWalk() {
   }
 
   return (
-    <section className="absolute inset-0 overflow-hidden bg-[#28332c] text-[#fff4e7]" aria-label="레트로 3D 숲길 산책">
+    <section className="absolute inset-0 isolate overflow-hidden bg-[#28332c] text-[#fff4e7]" aria-label="3D 숲길 산책">
       <div
         ref={surface}
         tabIndex={failed ? undefined : 0}
         role="region"
         aria-label="숲길 1인칭 시야"
         aria-describedby="walk-help"
-        className="absolute inset-0 touch-none cursor-grab outline-none active:cursor-grabbing focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#f1c7b5]"
+        className={`absolute inset-0 touch-none cursor-grab outline-none active:cursor-grabbing focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#f1c7b5] ${retro ? 'contrast-[.94] saturate-[.84] sepia-[.10]' : ''}`}
         onKeyDown={handleKeys}
         onPointerDown={beginDrag}
         onPointerMove={moveDrag}
         onLostPointerCapture={() => { drag.current = null }}
       />
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-[#ec659f]/20 mix-blend-soft-light" />
+      {retro && !failed && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div className="absolute inset-0 bg-[#db88a1]/24 mix-blend-soft-light" />
+          <div className="absolute inset-0 opacity-[.13] mix-blend-overlay" style={{ backgroundImage: grain }} />
+          <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_44%,transparent_51%,#32283a30_100%)]" />
+        </div>
+      )}
       {failed ? (
         <div className="absolute inset-0 grid place-items-center bg-cover bg-center px-5" style={{ backgroundImage: `url("${photos}")` }}>
           <p className="rounded-xl bg-[#272c27] px-5 py-4 text-center text-sm">이 기기에서는 3D 산책을 열 수 없어요. 위의 ‘그림 산책’으로 같은 길을 둘러볼 수 있습니다.</p>
@@ -160,10 +168,14 @@ export default function RetroWalk() {
               <p id="walk-help" className="text-sm text-[#fff4e7]">드래그해 둘러보기 <span className="hidden sm:inline">· 방향키로 걷기와 시선 조절</span></p>
             </div>
             <div className="pointer-events-auto flex w-full gap-2 sm:w-auto">
-              <button onClick={reset} className="min-h-11 flex-1 rounded-full border border-[#948678] bg-[#292c26] px-4 text-sm font-medium text-[#fff4e7] hover:bg-[#43483e] sm:flex-none">
+              <button aria-pressed={retro} onClick={() => setRetro(on => !on)}
+                className={`min-h-11 flex-1 whitespace-nowrap rounded-full border px-3 text-sm font-medium text-[#fff4e7] sm:flex-none sm:px-4 ${retro ? 'border-[#e5bea8] bg-[#584239] hover:bg-[#6a5044]' : 'border-[#948678] bg-[#292c26] hover:bg-[#43483e]'}`}>
+                레트로 필터
+              </button>
+              <button onClick={reset} className="min-h-11 flex-1 whitespace-nowrap rounded-full border border-[#948678] bg-[#292c26] px-3 text-sm font-medium text-[#fff4e7] hover:bg-[#43483e] sm:flex-none sm:px-4">
                 처음으로
               </button>
-              <button onClick={toggle} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full bg-[#efd5c3] px-5 text-sm font-semibold text-[#332a26] hover:bg-[#ffe6d1] sm:min-w-32 sm:flex-none">
+              <button onClick={toggle} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#efd5c3] px-3 text-sm font-semibold text-[#332a26] hover:bg-[#ffe6d1] sm:min-w-32 sm:flex-none sm:px-5">
                 <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-current">
                   {walking ? <path d="M4 3h3v10H4zm5 0h3v10H9z" /> : <path d="M5 2.5 13 8l-8 5.5z" />}
                 </svg>

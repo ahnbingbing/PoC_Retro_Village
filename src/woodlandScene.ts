@@ -5,34 +5,33 @@ const forestTrail: GroundPoint[] = [[0, 13], [-0.1, 8], [-0.5, 5], [0.15, 2.5], 
 const curveOf = (points: GroundPoint[]) => new T.CatmullRomCurve3(points.map(([x, z]) => new T.Vector3(x, 0, z)))
 const nearBank = (x: number) => 4.65 + 0.45 * Math.sin(x * 0.35)
 const farBank = (x: number) => -1.4 + 0.42 * Math.sin(x * 0.37 + 1)
-const renderEdge = 512
-
 export function createWoodland(surface: HTMLElement) {
-  const renderer = new T.WebGLRenderer({ antialias: false, alpha: false })
-  renderer.setPixelRatio(1)
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: false })
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.ACESFilmicToneMapping
   renderer.toneMappingExposure = 1.08
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.domElement.setAttribute('aria-hidden', 'true')
-  renderer.domElement.className = 'block h-full w-full [image-rendering:pixelated]'
+  renderer.domElement.className = 'block h-full w-full'
   surface.append(renderer.domElement)
 
   const scene = new T.Scene()
-  scene.background = new T.Color('#d7c9cd')
-  scene.fog = new T.FogExp2('#d6bec4', 0.028)
+  scene.background = new T.Color('#d4d5d2')
+  scene.fog = new T.FogExp2('#c6cec7', 0.023)
   const camera = new T.PerspectiveCamera(57, 1, 0.065, 115)
-  const ambient = new T.HemisphereLight('#fae7eb', '#66574f', 2.15)
-  const sun = new T.DirectionalLight('#ffe3c8', 2.12)
-  sun.position.set(-13, 22, 5)
+  const ambient = new T.HemisphereLight('#eef4ff', '#55493e', 1.83)
+  const sun = new T.DirectionalLight('#ffe0bb', 2.62)
+  sun.position.set(-14, 19, 7)
   sun.target.position.set(0, 0, -8)
   sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
-  Object.assign(sun.shadow.camera, { left: -22, right: 22, top: 24, bottom: -20, near: 1, far: 59 })
+  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.radius = 2.5
+  Object.assign(sun.shadow.camera, { left: -20, right: 21, top: 26, bottom: -20, near: 1, far: 61 })
   sun.shadow.camera.updateProjectionMatrix()
   sun.shadow.bias = -0.00045
-  sun.shadow.normalBias = 0.045
+  sun.shadow.normalBias = 0.025
   scene.add(ambient, sun, sun.target)
 
   let seed = 1413
@@ -46,19 +45,32 @@ export function createWoodland(surface: HTMLElement) {
   const materials: T.Material[] = []
   const geometries: T.BufferGeometry[] = []
 
-  function texture(base: string, flecks: string[], water = false) {
+  function texture(base: string, flecks: string[], style: 'soil' | 'water' | 'grain' | 'masonry' = 'soil') {
     const canvas = document.createElement('canvas')
-    canvas.width = canvas.height = 256
+    canvas.width = canvas.height = 512
     const context = canvas.getContext('2d')
     if (context) {
       context.fillStyle = base
-      context.fillRect(0, 0, 256, 256)
-      for (let i = 0; i < (water ? 2200 : 6700); i++) {
+      context.fillRect(0, 0, 512, 512)
+      if (style === 'masonry') {
+        for (let row = -1; row < 9; row++) {
+          for (let column = -1; column < 7; column++) {
+            const x = column * 86 + (row % 2) * 43
+            const y = row * 64
+            context.fillStyle = choose(flecks)
+            context.beginPath()
+            context.roundRect(x + 1.5, y + 2, 83, 60, range(2, 9))
+            context.fill()
+          }
+        }
+      }
+      for (let i = 0; i < (style === 'soil' ? 15500 : 3350); i++) {
         context.fillStyle = choose(flecks)
-        context.globalAlpha = range(0.12, 0.6)
-        const x = range(0, 256)
-        const y = range(0, 256)
-        if (water) context.fillRect(x, y, range(3, 23), range(0.45, 2.4))
+        context.globalAlpha = range(0.11, 0.52)
+        const x = range(0, 512)
+        const y = range(0, 512)
+        if (style === 'water') context.fillRect(x, y, range(3, 25), range(0.45, 2.4))
+        else if (style === 'grain') context.fillRect(x, y, range(0.55, 4), range(15, 116))
         else {
           context.beginPath()
           context.ellipse(x, y, range(0.6, 5), range(0.5, 2.5), range(0, 3), 0, Math.PI * 2)
@@ -74,20 +86,50 @@ export function createWoodland(surface: HTMLElement) {
     return tile
   }
 
+  function waterNormals() {
+    const size = 128
+    const data = new Uint8Array(size * size * 4)
+    for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      const x = i / size * Math.PI * 2
+      const y = j / size * Math.PI * 2
+      const dx = 0.14 * Math.cos(3 * x + 8 * y) + 0.10 * Math.cos(5 * x - 4 * y)
+      const dy = 0.31 * Math.cos(3 * x + 8 * y) - 0.19 * Math.cos(5 * x - 4 * y) + 0.08 * Math.cos(x + 15 * y)
+      const normalLength = Math.hypot(dx, dy, 1)
+      const offset = (j * size + i) * 4
+      data.set([128 + 127 * dx / normalLength, 128 + 127 * dy / normalLength, 128 + 127 / normalLength, 255], offset)
+    }
+    const map = new T.DataTexture(data, size, size)
+    map.wrapS = map.wrapT = T.RepeatWrapping
+    map.magFilter = T.LinearFilter
+    map.minFilter = T.LinearMipmapLinearFilter
+    map.generateMipmaps = true
+    map.needsUpdate = true
+    textures.push(map)
+    return map
+  }
+
   const material = (color: string, extra: T.MeshStandardMaterialParameters = {}) => {
     const result = new T.MeshStandardMaterial({ color, roughness: 0.89, ...extra })
     materials.push(result)
     return result
   }
-  const moss = material('#ffffff', { map: texture('#69714a', ['#39482f', '#a99961', '#526443', '#87734b', '#c09b72']) })
-  const dirt = material('#ffffff', { map: texture('#af926e', ['#836d53', '#dcc7a3', '#6c6346', '#beaa83', '#cab28e']), polygonOffset: true, polygonOffsetFactor: -2 })
-  const waterTile = texture('#42696b', ['#79908e', '#8eb1a9', '#244c56', '#789fa3', '#a9bcac'], true)
+  const mossMap = texture('#5d6943', ['#34432c', '#a39461', '#4a5940', '#857049', '#b6986e'])
+  const dirtMap = texture('#af946f', ['#7f694d', '#dac6a5', '#655c43', '#beaa83', '#cab28e'])
+  const moss = material('#ffffff', { map: mossMap, bumpMap: mossMap, bumpScale: 0.075 })
+  const dirt = material('#ffffff', { map: dirtMap, bumpMap: dirtMap, bumpScale: 0.055, vertexColors: true, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 })
+  const waterTile = texture('#477779', ['#9ca59a', '#a4bcac', '#294f57', '#799ca2', '#adc1ab'], 'water')
   waterTile.repeat.set(1, 0.62)
-  const water = material('#9fcac4', { map: waterTile, roughness: 0.27, metalness: 0.18 })
-  const wood = material('#73503e')
-  const cedar = material('#9c6d52')
+  const rippleMap = waterNormals()
+  rippleMap.repeat.set(1.35, 1)
+  const water = material('#a0c7c1', { map: waterTile, normalMap: rippleMap, normalScale: new T.Vector2(0.52, 0.67), roughness: 0.22, metalness: 0.11, transparent: true, opacity: 0.78 })
+  const bed = material('#fff4df', { map: texture('#59614d', ['#46594d', '#a49273', '#817b5e', '#36473f']) })
+  const grain = texture('#beb1a2', ['#726357', '#a39381', '#dfceac', '#a87c59', '#e4d8c4'], 'grain')
+  const masonry = texture('#827774', ['#b8ad9f', '#b2a494', '#c6b49e', '#a49a91', '#bfb8ab'], 'masonry')
+  const wood = material('#876753', { map: grain, bumpMap: grain, bumpScale: 0.045 })
+  const cedar = material('#a37b60', { map: grain, bumpMap: grain, bumpScale: 0.028 })
   const dark = material('#35352e')
   const stone = material('#b3a091')
+  const stoneWall = material('#e1d2bb', { map: masonry, bumpMap: masonry, bumpScale: 0.045 })
   const plaster = material('#d9c6b3')
   const roof = material('#494c52', { roughness: 0.56 })
   const glass = material('#aa8769', { emissive: '#9f6741', emissiveIntensity: 0.45, roughness: 0.26, metalness: 0.15 })
@@ -98,29 +140,60 @@ export function createWoodland(surface: HTMLElement) {
     return g
   }
   const box = geometry(new T.BoxGeometry(1, 1, 1))
-  const boulder = geometry(new T.IcosahedronGeometry(1, 1))
-  const canopy = geometry(new T.ConeGeometry(1, 1, 7, 3))
-  const trunk = geometry(new T.CylinderGeometry(0.72, 1, 1, 7))
-  const shrub = geometry(new T.IcosahedronGeometry(1, 0))
+  const boulder = geometry(new T.IcosahedronGeometry(1, 2))
+  const canopy = geometry(new T.ConeGeometry(1, 1, 18, 5))
+  const crownVertices = canopy.getAttribute('position')
+  for (let i = 0; i < crownVertices.count; i++) {
+    const x = crownVertices.getX(i), y = crownVertices.getY(i), z = crownVertices.getZ(i)
+    const a = Math.atan2(z, x)
+    const branch = 1 + 0.23 * Math.cos(a * 6) + 0.11 * Math.cos(a * 9 + y * 10)
+    crownVertices.setXYZ(i, x * branch + y * 0.11, y + 0.15 * (1 - y) * Math.sin(a * 6) * Math.min(1, Math.hypot(x, z)), z * branch)
+  }
+  canopy.computeVertexNormals()
+  const trunk = geometry(new T.CylinderGeometry(0.36, 1, 1, 12, 3))
+  const shrub = geometry(new T.IcosahedronGeometry(1, 1))
+  const fern = geometry(new T.BufferGeometry())
+  const fronds: number[] = []
+  for (let branch = 0; branch < 6; branch++) {
+    const a = branch * Math.PI / 3 + branch * 0.11
+    const c = Math.cos(a), s = Math.sin(a)
+    const place = (t: number, offset: number) => [t * c - offset * s, 0.68 * Math.sin(t * Math.PI * 0.75), t * s + offset * c]
+    for (let j = 1; j <= 9; j++) {
+      const t = j / 10
+      for (const side of [-1, 1]) {
+        const blade = side * (0.17 * Math.sin(Math.PI * t) * (1 - t * 0.36))
+        fronds.push(...place(t - 0.055, 0), ...place(t + 0.035, blade), ...place(t + 0.045, 0))
+      }
+    }
+  }
+  fern.setAttribute('position', new T.Float32BufferAttribute(fronds, 3))
+  fern.computeVertexNormals()
   const needles = material('#ffffff', { flatShading: true })
-  const pineBark = material('#ffffff', { flatShading: true })
-  const rock = material('#ffffff', { flatShading: true })
+  const pineBark = material('#ad9e8c', { map: grain, bumpMap: grain, bumpScale: 0.085 })
+  const rock = material('#f1ede1', { flatShading: true })
   const foliage = material('#ffffff', { flatShading: true })
+  const fernMaterial = material('#ffffff', { side: T.DoubleSide })
   const placements: { [kind: string]: { x: number; y: number; z: number; sx: number; sy: number; sz: number; yaw: number; color: string }[] } = {
-    trunk: [], canopy: [], rock: [], leaf: [],
+    trunk: [], canopy: [], rock: [], leaf: [], fern: [],
   }
   function plant(kind: keyof typeof placements, x: number, y: number, z: number, sx: number, sy: number, sz: number, color: string, yaw = range(-Math.PI, Math.PI)) {
     placements[kind].push({ x, y, z, sx, sy, sz, yaw, color })
   }
 
-  function surfaceMesh(rows: number, columns: number, vertex: (i: number, j: number) => [number, number, number], m: T.Material, uvScale: number) {
+  function surfaceMesh(rows: number, columns: number, vertex: (i: number, j: number) => [number, number, number], m: T.Material, uvScale: number, feather = false) {
     const positions: number[] = []
     const uv: number[] = []
     const indices: number[] = []
+    const colors: number[] = []
     for (let i = 0; i <= rows; i++) for (let j = 0; j <= columns; j++) {
       const [x, y, z] = vertex(i / rows, j / columns)
       positions.push(x, y, z)
       uv.push(x * uvScale, -z * uvScale)
+      if (feather) {
+        const edge = Math.min(j, columns - j)
+        const tone = 0.94 + 0.058 * Math.sin(x * 3.1 + z * 2.7)
+        colors.push(tone, tone, tone, Math.min(1, edge / 1.6))
+      }
       if (i < rows && j < columns) {
         const a = i * (columns + 1) + j
         indices.push(a, a + 1, a + columns + 1, a + 1, a + columns + 2, a + columns + 1)
@@ -129,6 +202,7 @@ export function createWoodland(surface: HTMLElement) {
     const g = geometry(new T.BufferGeometry())
     g.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
     g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+    if (feather) g.setAttribute('color', new T.Float32BufferAttribute(colors, 4))
     g.setIndex(indices)
     g.computeVertexNormals()
     const mesh = new T.Mesh(g, m)
@@ -137,39 +211,66 @@ export function createWoodland(surface: HTMLElement) {
     return mesh
   }
 
-  // The creek is a separate lower surface between the wooded banks.
-  surfaceMesh(24, 68, (i, j) => {
+  const paths = [
+    { points: [[0, 18], [0, 13], [-0.1, 8], [-0.48, 5.9], [-0.5, 4.78]] as GroundPoint[], width: 1.94, lift: 0.01 },
+    { points: forestTrail.slice(4), width: 1.83, lift: 0.01 },
+    { points: [[-0.65, -9], [2.8, -9.2], [6.65, -9.45]] as GroundPoint[], width: 1.49, lift: 0.017 },
+    { points: [[-4.1, -11.4], [-6, -10.1], [-9.8, -9.1]] as GroundPoint[], width: 1.27, lift: 0.016 },
+  ].map(path => ({ ...path, samples: curveOf(path.points).getSpacedPoints(80) }))
+  const pathSamples = paths.flatMap(path => path.samples)
+  const inClearing = (x: number, z: number, margin = 0) =>
+    (x > 3.4 - margin && x < 12.35 + margin && z > -17.6 - margin && z < -9.35 + margin) ||
+    (x > -15.2 - margin && x < -8.8 + margin && z > -16 - margin && z < -10.6 + margin) ||
+    (x > -12 - margin && x < -7.4 + margin && z > -10.1 - margin && z < -5.3 + margin)
+  function relief(x: number, z: number) {
+    if (inClearing(x, z, 0.8)) return 0
+    let distance = 20
+    for (const p of pathSamples) {
+      const d = (x - p.x) ** 2 + (z - p.z) ** 2
+      if (d < distance) distance = d
+    }
+    const riverEdge = Math.max(z - nearBank(x), farBank(x) - z)
+    const falloff = T.MathUtils.smoothstep(distance, 1.54, 10) * T.MathUtils.smoothstep(riverEdge, 0.12, 2.9)
+    return falloff * (0.16 + 0.16 * Math.sin(x * 0.45 - z * 0.27) + 0.12 * Math.cos(z * 0.64 + x * 0.53))
+  }
+  const groundY = (x: number, z: number) => z >= nearBank(x)
+    ? relief(x, z) - 0.32 * Math.pow(T.MathUtils.clamp((49 - z) / (49 - nearBank(x) + 0.15), 0, 1), 36)
+    : relief(x, z) - 0.32 * Math.pow(T.MathUtils.clamp((66 + z) / (66 + farBank(x) + 0.16), 0, 1), 42)
+
+  // Separate shoreline, shallow creek bed and water give the highlights real depth.
+  surfaceMesh(64, 110, (i, j) => {
     const x = (j - 0.5) * 104
-    return [x, -0.32 * Math.pow(i, 36), T.MathUtils.lerp(49, nearBank(x) - 0.15, i)]
+    const z = T.MathUtils.lerp(49, nearBank(x) - 0.15, i)
+    return [x, relief(x, z) - 0.32 * Math.pow(i, 36), z]
   }, moss, 0.65)
-  surfaceMesh(28, 68, (i, j) => {
+  surfaceMesh(80, 110, (i, j) => {
     const x = (j - 0.5) * 104
-    return [x, -0.32 * Math.pow(1 - i, 42), T.MathUtils.lerp(farBank(x) + 0.16, -66, i)]
+    const z = T.MathUtils.lerp(farBank(x) + 0.16, -66, i)
+    return [x, relief(x, z) - 0.32 * Math.pow(1 - i, 42), z]
   }, moss, 0.65)
+  surfaceMesh(10, 84, (i, j) => {
+    const x = (j - 0.5) * 104
+    return [x, -0.36 - 0.49 * Math.sin(i * Math.PI), T.MathUtils.lerp(nearBank(x), farBank(x), i)]
+  }, bed, 0.85)
   surfaceMesh(4, 68, (i, j) => {
     const x = (j - 0.5) * 104
     return [x, -0.34, T.MathUtils.lerp(nearBank(x), farBank(x), i)]
   }, water, 0.54)
 
   const route = curveOf(forestTrail)
-  const pathSamples: T.Vector3[] = []
-  function makePath(points: GroundPoint[], width: number, height = 0.009) {
-    const curve = curveOf(points)
-    const cache = curve.getSpacedPoints(80)
-    pathSamples.push(...cache)
+  function makePath({ width, lift, samples: cache }: typeof paths[number]) {
     // Face the ribbon upwards; column positions follow the local trail normal.
-    surfaceMesh(80, 6, (i, j) => {
+    surfaceMesh(80, 8, (i, j) => {
       const index = Math.round(i * 80)
       const p = cache[index]
       const heading = cache[Math.min(80, index + 1)].clone().sub(cache[Math.max(0, index - 1)]).normalize()
       const shoulder = (j - 0.5) * width * (1 + 0.085 * Math.sin(index * 0.48) + 0.04 * Math.cos(index * 1.18))
-      return [p.x - heading.z * shoulder, height, p.z + heading.x * shoulder]
-    }, dirt, 0.57)
+      const x = p.x - heading.z * shoulder, z = p.z + heading.x * shoulder
+      const base = z <= nearBank(x) && z >= farBank(x) ? -0.31 : groundY(x, z)
+      return [x, base + lift + 0.013, z]
+    }, dirt, 0.57, true)
   }
-  makePath([[0, 18], [0, 13], [-0.1, 8], [-0.48, 5.9], [-0.5, 4.78]], 1.62, 0.01)
-  makePath(forestTrail.slice(4), 1.53, 0.01)
-  makePath([[-0.65, -9], [2.8, -9.2], [6.65, -9.45]], 1.25, 0.017)
-  makePath([[-4.1, -11.4], [-6, -10.1], [-9.8, -9.1]], 1.08, 0.016)
+  paths.forEach(makePath)
 
   for (let i = 0; i < 9; i++) {
     const t = i / 8
@@ -182,6 +283,13 @@ export function createWoodland(surface: HTMLElement) {
     if (Math.abs(x - 0.4) < 1.65) continue
     const size = range(0.13, 0.81)
     plant('rock', x, -0.23, z, size, size * range(0.45, 0.83), size * range(0.61, 1.2), choose(['#746c62', '#8f8d78', '#9b8c7d', '#68735c']))
+  }
+  for (let i = 0; i < 82; i++) {
+    const x = range(-14, 16)
+    const mix = range(0.08, 0.92)
+    const z = T.MathUtils.lerp(nearBank(x), farBank(x), mix)
+    const size = range(0.095, 0.34)
+    plant('rock', x, -0.33 - 0.48 * Math.sin(mix * Math.PI), z, size, size * 0.62, size * 0.85, choose(['#70725d', '#939284', '#728574', '#a7a086']))
   }
 
   function board(parent: T.Object3D, m: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
@@ -200,8 +308,8 @@ export function createWoodland(surface: HTMLElement) {
     group.scale.setScalar(scale)
     group.rotation.y = guest ? 0.14 : -0.17
     scene.add(group)
-    board(group, stone, 0, 0.21, 0, 7.6, 0.42, 5.5)
-    board(group, guest ? plaster : stone, 0, 1.46, 0, 7.1, 2.1, 5.1)
+    board(group, stoneWall, 0, 0.21, 0, 7.6, 0.42, 5.5)
+    board(group, guest ? plaster : stoneWall, 0, 1.46, 0, 7.1, 2.1, 5.1)
     board(group, guest ? plaster : wood, 0, 3.62, 0, 7.1, 2.24, 5.1)
     const gableShape = new T.Shape().moveTo(-3.55, 4.73).lineTo(0, 7.0).lineTo(3.55, 4.73).closePath()
     const gable = new T.Mesh(geometry(new T.ExtrudeGeometry(gableShape, { depth: 5.12, bevelEnabled: false })), guest ? plaster : wood)
@@ -234,6 +342,12 @@ export function createWoodland(surface: HTMLElement) {
         board(group, cedar, i * 0.26 - 3.28, 3.62, 2.56, 0.044, 2.16, 0.045).castShadow = false
       }
       board(group, stone, 2.6, 6.24, -1.32, 0.43, 1.7, 0.62)
+      board(group, wood, 1.52, 2.94, 2.95, 3.58, 0.17, 0.89)
+      board(group, dark, 1.52, 3.61, 3.35, 3.57, 0.059, 0.07)
+      for (let i = 0; i <= 10; i++) board(group, dark, -0.23 + i * 0.35, 3.29, 3.35, 0.035, 0.64, 0.045)
+      for (let i = 0; i < 24; i++) {
+        board(group, cedar, -3.57 + i * 0.31, 0.408, 3.14, 0.30, 0.025, 1.36).castShadow = false
+      }
     }
   }
   lodge(7.65, -13.9, 1)
@@ -252,31 +366,28 @@ export function createWoodland(surface: HTMLElement) {
   const pines = ['#40563c', '#435b40', '#4e6444', '#354e3d', '#56684b', '#55684b']
   const birches = ['#957c43', '#b38a4e', '#b49657', '#876d41', '#9d7751']
   const understory = ['#607046', '#718056', '#566442', '#8d7a51', '#6e7450', '#866b47']
-  const clearForBuilding = (x: number, z: number) =>
-    (x > 3.65 && x < 12.1 && z > -17.4 && z < -9.4) ||
-    (x > -15.2 && x < -8.8 && z > -16 && z < -10.6) ||
-    (x > -12 && x < -7.4 && z > -10.1 && z < -5.3)
   const pathRoom = (x: number, z: number, radius: number) =>
     pathSamples.some(p => (x - p.x) ** 2 + (z - p.z) ** 2 < radius ** 2)
   const treeLocations: GroundPoint[] = []
 
   function tree(x: number, z: number, height: number, deciduous: boolean) {
     treeLocations.push([x, z])
+    const base = groundY(x, z)
     const radius = height * range(0.021, 0.037)
-    plant('trunk', x, height * 0.42, z, radius, height * 0.84, radius, choose(['#645647', '#594f42', '#705e4e', '#514940']))
+    plant('trunk', x, base + height * 0.42, z, radius, height * 0.84, radius, choose(['#645647', '#594f42', '#705e4e', '#514940']))
     if (deciduous) {
       const color = choose(birches)
       for (let i = 0; i < 8; i++) {
         const a = i * 2.39
         const spread = i === 0 ? 0 : height * range(0.08, 0.16)
         const r = height * range(0.125, 0.205)
-        plant('leaf', x + Math.cos(a) * spread, height * range(0.75, 1), z + Math.sin(a) * spread, r, r * range(0.68, 1.15), r, i < 4 ? color : choose(birches))
+        plant('leaf', x + Math.cos(a) * spread, base + height * range(0.75, 1), z + Math.sin(a) * spread, r, r * range(0.68, 1.15), r, i < 4 ? color : choose(birches))
       }
     } else {
       const color = choose(pines)
       for (let i = 0; i < 4; i++) {
         const radius = height * (0.195 - i * 0.039)
-        plant('canopy', x + range(-0.14, 0.14), height * (0.49 + i * 0.137), z + range(-0.14, 0.14), radius, height * range(0.31, 0.39), radius * range(0.83, 1.08), i < 3 ? color : choose(pines))
+        plant('canopy', x + range(-0.14, 0.14), base + height * (0.49 + i * 0.137), z + range(-0.14, 0.14), radius, height * range(0.31, 0.39), radius * range(0.83, 1.08), i < 3 ? color : choose(pines))
       }
     }
   }
@@ -288,7 +399,7 @@ export function createWoodland(surface: HTMLElement) {
   for (let i = 0; i < 430; i++) {
     const x = range(-46, 46)
     const z = range(-63, 24)
-    if ((z > farBank(x) - 0.9 && z < nearBank(x) + 0.9) || clearForBuilding(x, z) || pathRoom(x, z, 1.9)) continue
+    if ((z > farBank(x) - 0.9 && z < nearBank(x) + 0.9) || inClearing(x, z) || pathRoom(x, z, 1.9)) continue
     if (x > -1.2 && x < 3 && z > -7 && z < 11) continue
     if (treeLocations.some(([tx, tz]) => (x - tx) ** 2 + (z - tz) ** 2 < 3.9)) continue
     tree(x, z, range(4.8, 13.5), random() < 0.27)
@@ -296,10 +407,15 @@ export function createWoodland(surface: HTMLElement) {
   for (let i = 0; i < 1250; i++) {
     const x = range(-26, 24)
     const z = range(-37, 20)
-    if ((z > farBank(x) - 0.05 && z < nearBank(x) + 0.06) || clearForBuilding(x, z) || pathRoom(x, z, 0.9)) continue
+    if ((z > farBank(x) - 0.05 && z < nearBank(x) + 0.06) || inClearing(x, z) || pathRoom(x, z, 1.0)) continue
     const size = range(0.065, 0.43)
-    plant('leaf', x, size * 0.29, z, size * range(0.75, 1.5), size * range(0.48, 1.37), size, choose(understory))
-    if (i % 6 === 0) plant('rock', x, -0.035, z, size * 1.48, size * 0.58, size, choose(['#928976', '#83796d', '#7a775e']))
+    const ground = groundY(x, z)
+    if (i % 3 === 0) plant('fern', x, ground + 0.05, z, size * 1.48, size * 1.5, size * 1.48, choose(understory))
+    else plant('leaf', x, ground + size * 0.29, z, size * range(0.75, 1.5), size * range(0.48, 1.37), size, choose(understory))
+    if (i % 6 === 0) plant('rock', x, ground - 0.035, z, size * 1.48, size * 0.58, size, choose(['#928976', '#83796d', '#7a775e']))
+  }
+  for (const [x, z, size] of [[-1.65, 9.2, 0.62], [1.4, 8.3, 0.54], [-1.8, 6.1, 0.53], [2.2, -3.2, 0.66], [-0.1, -4.6, 0.49], [-4.3, -14.8, 0.59], [-9.1, -17.4, 0.58]]) {
+    plant('fern', x, groundY(x, z) + 0.065, z, size, size, size, choose(understory))
   }
 
   const proxy = new T.Object3D()
@@ -322,6 +438,7 @@ export function createWoodland(surface: HTMLElement) {
   instance(placements.canopy, canopy, needles, true)
   instance(placements.rock, boulder, rock, true)
   instance(placements.leaf, shrub, foliage, true)
+  instance(placements.fern, fern, fernMaterial, true)
 
   let hasRendered = false
   const aim = new T.Vector3()
@@ -335,7 +452,8 @@ export function createWoodland(surface: HTMLElement) {
     camera.position.set(position.x, 1.69 - 0.12 * bridge + stride, position.z)
     aim.set(position.x + Math.sin(angle) * 6, camera.position.y - 0.49 + pitch * 6, position.z - Math.cos(angle) * 6)
     camera.lookAt(aim)
-    waterTile.offset.x = time * 0.062
+    waterTile.offset.x = time * 0.045
+    rippleMap.offset.set(time * 0.072, Math.sin(time * 0.75) * 0.028)
     if (!hasRendered) renderer.shadowMap.needsUpdate = true
     renderer.render(scene, camera)
     if (!hasRendered) renderer.shadowMap.autoUpdate = false
@@ -350,9 +468,7 @@ export function createWoodland(surface: HTMLElement) {
       camera.aspect = width / height
       camera.fov = width < height ? 67 : 57
       camera.updateProjectionMatrix()
-      // Resize the drawing buffer, not the UI; the CSS canvas still fills its container.
-      const scale = Math.min(1, renderEdge / Math.max(width, height))
-      renderer.setSize(Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale)), false)
+      renderer.setSize(width, height, false)
     },
     dispose() {
       geometries.forEach(g => g.dispose())
