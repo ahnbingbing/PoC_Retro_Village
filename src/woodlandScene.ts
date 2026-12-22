@@ -467,15 +467,16 @@ export function createWoodland(surface: HTMLElement) {
 
   scene.add(camera)
   const limbs = [-1, 1].map(side => {
+    const upperSleeve = meshOf(camera, limb, jacket)
     const sleeve = meshOf(camera, limb, jacket)
     const sleeveEdge = meshOf(camera, limb, cuff)
     const hand = new T.Group()
     const palm = meshOf(hand, rounded, skin)
-    palm.scale.set(0.046, 0.066, 0.036)
+    palm.scale.set(0.039, 0.058, 0.028)
     const thumb = meshOf(hand, rounded, skin)
-    thumb.position.set(-side * 0.036, -0.006, -0.009)
+    thumb.position.set(-side * 0.029, -0.012, -0.011)
     thumb.rotation.z = -side * 0.36
-    thumb.scale.set(0.022, 0.036, 0.023)
+    thumb.scale.set(0.016, 0.029, 0.018)
     camera.add(hand)
 
     const thigh = meshOf(scene, limb, trousers)
@@ -488,7 +489,7 @@ export function createWoodland(surface: HTMLElement) {
     sole.scale.set(0.088, 0.033, 0.16)
     sole.position.set(0, 0.039, -0.069)
     scene.add(boot)
-    return { side, sleeve, sleeveEdge, hand, thigh, shin, boot }
+    return { side, upperSleeve, sleeve, sleeveEdge, hand, thigh, shin, boot }
   })
 
   let hasRendered = false
@@ -497,6 +498,8 @@ export function createWoodland(surface: HTMLElement) {
   const handBase = new T.Vector3()
   const handCuff = new T.Vector3()
   const shoulder = new T.Vector3()
+  const elbow = new T.Vector3()
+  const handDirection = new T.Vector3()
   const foot = new T.Vector3()
   const hip = new T.Vector3()
   const knee = new T.Vector3()
@@ -514,18 +517,27 @@ export function createWoodland(surface: HTMLElement) {
 
     const travel = progress * distance
     const gait = 1.36
-    const screenEdge = Math.min(camera.aspect, 1.35) * Math.tan(T.MathUtils.degToRad(camera.fov / 2))
-    for (const { side, sleeve, sleeveEdge, hand, thigh, shin, boot } of limbs) {
+    const verticalEdge = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+    const screenEdge = camera.aspect * verticalEdge
+    const down = T.MathUtils.smoothstep(-pitch, 0.32, 1.45)
+    for (const { side, upperSleeve, sleeve, sleeveEdge, hand, thigh, shin, boot } of limbs) {
       const step = travel / gait + (side === 1 ? 0.5 : 0)
       const phase = step % 1
-      const armSwing = walking ? Math.cos(step * Math.PI * 2) : 0
-      handBase.set(side * screenEdge * 0.69, -0.43 + armSwing * 0.055, -0.95 - armSwing * 0.17)
-      handCuff.copy(handBase).add(new T.Vector3(side * 0.027, -0.047, 0.074))
-      shoulder.set(side * (screenEdge * 0.84 + 0.12), -0.68, -0.35)
-      fit(sleeve, shoulder, handCuff, 0.088)
-      fit(sleeveEdge, handCuff, handBase, 0.063)
-      hand.position.copy(handBase)
-      hand.rotation.set(-0.92 + armSwing * 0.22, side * -0.24, side * -0.12)
+      const armSwing = walking ? Math.sin(step * Math.PI * 2) : 0
+      const forwardSwing = Math.max(0, armSwing)
+      const handDepth = 0.75 + armSwing * 0.11
+      handBase.set(side * screenEdge * handDepth * (0.88 - 0.06 * forwardSwing),
+        -verticalEdge * handDepth * (1.25 - 0.33 * forwardSwing - 0.43 * down), -handDepth)
+      handCuff.copy(handBase).add(new T.Vector3(side * 0.034, 0.055, 0.04))
+      elbow.set(side * (screenEdge * 0.58 + 0.071), -verticalEdge * (0.67 - down * 0.12), -0.51 - armSwing * 0.035)
+      shoulder.set(side * (screenEdge * 0.42 + 0.12), -verticalEdge * 0.73, -0.29)
+      fit(upperSleeve, shoulder, elbow, 0.086)
+      fit(sleeve, elbow, handCuff, 0.076)
+      fit(sleeveEdge, handCuff, handBase, 0.056)
+      handDirection.subVectors(handBase, handCuff).normalize()
+      hand.position.copy(handBase).addScaledVector(handDirection, 0.038)
+      hand.quaternion.setFromUnitVectors(vertical, handDirection)
+      hand.rotateY(side * 0.52)
 
       const swingPhase = walking ? T.MathUtils.smoothstep(phase, 0.58, 1) : 0
       const footTravel = walking ? travel + (0.40 - phase * gait) + swingPhase * gait : travel + 0.13
