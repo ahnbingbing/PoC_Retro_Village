@@ -1,14 +1,14 @@
 import { useState } from 'react'
 
-const backdrop = `${import.meta.env.BASE_URL}art/village-cel.webp`
+const backdrop = `${import.meta.env.BASE_URL}art/village-modern.webp`
 
 const residents = [
-  { name: 'caretaker', x: 701, y: 437, scale: 0.78 },
-  { name: 'dog-yellow', x: 1163, y: 300, scale: 0.7 },
-  { name: 'cat-wall', x: 618, y: 443, scale: 0.7 },
-  { name: 'dog-black', x: 742, y: 675, scale: 0.96 },
-  { name: 'traveler', x: 270, y: 811, scale: 1.17 },
-  { name: 'dog-white', x: 318, y: 823, scale: 1.08 },
+  { name: 'dog-yellow', x: 1124, y: 401, scale: 0.7 },
+  { name: 'cat-wall', x: 586, y: 444, scale: 0.72 },
+  { name: 'caretaker', x: 936, y: 447, scale: 0.78 },
+  { name: 'dog-black', x: 686, y: 714, scale: 0.96 },
+  { name: 'traveler', x: 335, y: 826, scale: 1.17 },
+  { name: 'dog-white', x: 386, y: 847, scale: 1.08 },
 ] as const
 
 function Person({ caretaker }: { caretaker: boolean }) {
@@ -110,7 +110,7 @@ export default function App() {
       >
         <title id="village-title">한 해의 앞뒤 · 가을 아침의 명상마을</title>
         <desc id="village-description">
-          옅은 분홍빛이 감도는 마을에서, 산문의 흙길이 징검다리를 건너 명상원 마루로 이어집니다.
+          옅은 분홍빛이 감도는 마을에서, 입구의 흙길이 징검다리를 건너 넓은 유리창과 나무 데크가 있는 명상원으로 이어집니다.
           여행자와 흰둥이는 산문에, 검둥이는 징검다리에, 누렁이는 마루 밑에 있습니다. 마당에는 보살님이, 돌담에는 고양이가 있습니다.
         </desc>
         {imageUnavailable
