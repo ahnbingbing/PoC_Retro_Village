@@ -4,7 +4,6 @@ import Traveler from './Traveler'
 const backdrop = `${import.meta.env.BASE_URL}art/village-woodland.webp`
 const portraitBackdrop = `${import.meta.env.BASE_URL}art/village-portrait.webp`
 const portraitMedia = '(max-aspect-ratio: 3/5)'
-const WoodlandWalk = lazy(() => import('./WoodlandWalk'))
 const RetroWalk = lazy(() => import('./RetroWalk'))
 
 type Resident = {
@@ -163,25 +162,11 @@ function Panorama() {
 }
 
 export default function App() {
-  const [view, setView] = useState<'retro' | 'walk' | 'panorama'>('retro')
-  const views = [['retro', '3D 산책'], ['walk', '그림 산책'], ['panorama', '마을 전경']] as const
   return (
     <main className="relative isolate h-svh min-h-0 overflow-hidden bg-[#29352e]" aria-label="한 해의 앞뒤">
-      {view !== 'panorama' ? (
-        <Suspense fallback={<div aria-label="숲길 산책 장면 준비 중" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url("${backdrop}")` }} />}>
-          {view === 'retro' ? <RetroWalk /> : <WoodlandWalk />}
-        </Suspense>
-      ) : <Panorama />}
-      <div role="group" aria-label="보기 선택" className="absolute top-4 left-4 z-10 flex gap-1 rounded-full border border-[#786e63] bg-[#242923] p-1 text-sm shadow-lg sm:top-7 sm:left-8">
-        {views.map(([id, label]) => (
-          <button key={id} onClick={() => setView(id)} aria-pressed={view === id}
-            className={view === id
-              ? 'min-h-11 rounded-full bg-[#efd5c3] px-3 font-semibold text-[#332a26] sm:px-4'
-              : 'min-h-11 rounded-full px-3 font-medium text-[#fff4e7] hover:bg-[#42473e] sm:px-4'}>
-            {label}
-          </button>
-        ))}
-      </div>
+      <Suspense fallback={<div aria-label="숲길 산책 장면 준비 중" className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url("${backdrop}")` }} />}>
+        <RetroWalk />
+      </Suspense>
     </main>
   )
 }

@@ -1,20 +1,72 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { createWoodland } from './woodlandScene'
+import VillageMap, { MapIcon, mapButtonClass } from './VillageMap'
+import type { GuideStage, TrailLocation } from './woodlandGuide'
 
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 const photos = `${import.meta.env.BASE_URL}art/village-woodland.webp`
-const labelFor = (progress: number) => progress < 0.18 ? '개울 앞' : progress < 0.36 ? '징검다리' : progress < 0.62 ? '마을 어귀' : '숲속 산책길'
 const grain = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156" viewBox="0 0 156 156"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".81" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="156" height="156" filter="url(#g)"/></svg>')}")`
+const memoryPrompt = '올해 혼자라고 느꼈던 순간, 너는 어떤 모습이었어?'
+const visitKey = 'woodland-first-walk-completed'
+const instructions = {
+  keyboard: '엔터를 눌러 봐. 손으로 주울 수 있어.',
+  mouse: '조약돌을 한 번 클릭해 봐.',
+  touch: '조약돌을 톡 눌러 봐.',
+} as const
+type Input = keyof typeof instructions
+
+function hasVisited() {
+  try { return sessionStorage.getItem(visitKey) === '1' } catch { return false }
+}
 
 export default function RetroWalk() {
   const surface = useRef<HTMLDivElement>(null)
+  const worldRef = useRef<ReturnType<typeof createWoodland> | null>(null)
+  const mapButton = useRef<HTMLButtonElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const memoryDialog = useRef<HTMLDialogElement>(null)
   const [failed, setFailed] = useState(false)
   const [walking, setWalking] = useState(false)
-  const [finished, setFinished] = useState(false)
-  const [location, setLocation] = useState('개울 앞')
   const [retro, setRetro] = useState(true)
-  const motion = useRef({ progress: 0, yaw: 0, pitch: 0, walking: false, idle: 0 })
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null)
+  const [stage, setStage] = useState<GuideStage>('intro')
+  const [cue, setCue] = useState(false)
+  const [returning, setReturning] = useState(hasVisited)
+  const [input, setInput] = useState<Input>(() => window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse')
+  const [map, setMap] = useState<TrailLocation | null>(null)
+  const [menu, setMenu] = useState(false)
+  const [help, setHelp] = useState(false)
+  const motion = useRef({ progress: 0, yaw: 0, pitch: 0, walking: false, idle: 0, stage: 'intro' as GuideStage, elapsed: 0, mapOpen: false, returning, holdAfterInspection: false })
+  const drag = useRef<{ id: number; x: number; y: number; startX: number; startY: number; moved: boolean } | null>(null)
+  const lastAction = useRef(-Infinity)
+
+  function transition(next: GuideStage) {
+    const current = motion.current
+    current.stage = next
+    current.elapsed = 0
+    setStage(next)
+    setCue(false)
+  }
+
+  function walk(enabled: boolean) {
+    motion.current.walking = enabled
+    motion.current.idle = 0
+    setWalking(enabled)
+  }
+
+  function arrive() {
+    const state = motion.current
+    if (state.stage !== 'approach' && state.stage !== 'onward') return
+    if (state.stage === 'approach' && state.returning) {
+      transition('onward')
+      return
+    }
+    walk(false)
+    if (state.stage === 'approach') transition('notice')
+    else {
+      transition('memory')
+      try { sessionStorage.setItem(visitKey, '1') } catch { /* Keeps the demo usable with blocked storage. */ }
+    }
+  }
 
   useEffect(() => {
     const element = surface.current
@@ -26,45 +78,47 @@ export default function RetroWalk() {
       setFailed(true)
       return
     }
+    worldRef.current = world
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)')
     const state = motion.current
     let prior = 0
     let request = 0
-    let lastProgress = -1
-    let lastYaw = 0
-    let lastPitch = 0
-    let wasWalking = false
     let clock = 0
+    let lastDraw = -Infinity
 
     const render = () => {
       const bob = state.walking && !reduced.matches ? Math.sin(state.progress * world.distance * 12) * 0.028 : 0
-      world.draw(state.progress, state.yaw, state.pitch, bob, clock, state.walking && !reduced.matches)
+      world.draw(state.progress, state.yaw, state.pitch, bob, clock, state.walking && !reduced.matches, {
+        stage: state.stage, elapsed: state.elapsed, time: clock, reduced: reduced.matches,
+      })
     }
     function frame(now: number) {
-      const delta = prior ? clamp((now - prior) / 1000, 0, 0.055) : 0
+      const delta = prior ? clamp((now - prior) / 1000, 0, 0.16) : 0
       prior = now
-      if (state.walking) {
-        // Glassy water stays still when the camera is paused or motion is reduced.
+      if (!state.mapOpen && state.stage !== 'reflect') {
         if (!reduced.matches) clock += delta
-        state.progress = clamp(state.progress + delta * 1.95 / world.distance, 0, 1)
-        state.idle += delta
-        if (state.idle > 1.1) {
-          state.yaw *= 1 - delta * 1.3
-          state.pitch *= 1 - delta * 1.3
+        state.elapsed += delta
+        if (state.walking) {
+          const end = state.stage === 'approach' ? world.tutorialStop : 1
+          state.progress = clamp(state.progress + delta * 1.95 / world.distance, 0, end)
+          state.idle += delta
+          if (state.idle > 1.1) {
+            state.yaw *= 1 - delta * 1.3
+            state.pitch *= 1 - delta * 1.3
+          }
+          if (state.progress >= end) arrive()
         }
-        if (state.progress === 1) {
-          state.walking = false
-          setWalking(false)
-          setFinished(true)
+        if (state.stage === 'notice' && state.elapsed > 1.45) transition('pebble')
+        if ((state.stage === 'pebble' || state.stage === 'inspect') && state.elapsed > 0.85) setCue(true)
+        if (state.stage === 'inspect' && state.elapsed > 3.10) {
+          transition('onward')
+          walk(!state.holdAfterInspection)
+          state.holdAfterInspection = false
         }
-      }
-      if (state.progress !== lastProgress || state.yaw !== lastYaw || state.pitch !== lastPitch || wasWalking !== state.walking) {
-        render()
-        if (state.progress !== lastProgress) setLocation(labelFor(state.progress))
-        lastProgress = state.progress
-        lastYaw = state.yaw
-        lastPitch = state.pitch
-        wasWalking = state.walking
+        if (now - lastDraw >= (state.walking || drag.current ? 0 : 32)) {
+          render()
+          lastDraw = now
+        }
       }
       request = requestAnimationFrame(frame)
     }
@@ -80,23 +134,40 @@ export default function RetroWalk() {
       observer.disconnect()
       cancelAnimationFrame(request)
       world.dispose()
+      worldRef.current = null
     }
   }, [])
 
   function reset() {
-    Object.assign(motion.current, { progress: 0, yaw: 0, pitch: 0, walking: false, idle: 0 })
-    setWalking(false)
-    setFinished(false)
+    const returningNow = hasVisited() || motion.current.stage === 'memory' || motion.current.stage === 'reflect'
+    Object.assign(motion.current, { progress: 0, yaw: 0, pitch: 0, returning: returningNow, holdAfterInspection: false })
+    setReturning(returningNow)
+    transition('intro')
+    walk(false)
+    setMenu(false)
+    surface.current?.focus()
   }
 
-  function toggle() {
-    if (failed) return
+  function useAction(skip = false) {
+    if (failed || !worldRef.current || motion.current.mapOpen || performance.now() - lastAction.current < 340) return
     const state = motion.current
-    if (state.progress === 1) reset()
-    state.walking = !state.walking
-    state.idle = 0
-    setWalking(state.walking)
+    lastAction.current = performance.now()
+    if (state.stage === 'intro') {
+      transition('approach')
+      walk(true)
+    } else if (state.stage === 'approach' || state.stage === 'onward') {
+      walk(!state.walking)
+    } else if (state.stage === 'pebble') {
+      transition(skip ? 'onward' : 'inspect')
+      if (skip) walk(true)
+    } else if (state.stage === 'memory') {
+      transition('reflect')
+    }
   }
+
+  useEffect(() => {
+    if (stage === 'reflect') memoryDialog.current?.showModal()
+  }, [stage])
 
   function look(x: number, y: number) {
     const state = motion.current
@@ -105,37 +176,92 @@ export default function RetroWalk() {
     state.idle = 0
   }
 
-  function handleKeys(event: KeyboardEvent<HTMLDivElement>) {
-    if (failed) return
-    const state = motion.current
-    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-      look(event.key === 'ArrowLeft' ? -0.13 : 0.13, 0)
-    } else if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
-      look(0, event.key === 'ArrowUp' ? 0.18 : -0.18)
-    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      state.walking = false
-      state.progress = clamp(state.progress + (event.key === 'ArrowUp' ? 0.018 : -0.018), 0, 1)
-      setWalking(false)
-      setFinished(state.progress === 1)
-    } else if (event.code === 'Space') {
-      if (!event.repeat) toggle()
-    } else return
-    event.preventDefault()
-  }
+  useEffect(() => {
+    const handleKeys = (event: KeyboardEvent) => {
+      if (failed || map || menu || stage === 'reflect') return
+      const current = motion.current
+      if ((event.code === 'Space' || event.key === 'Enter') && event.repeat) {
+        event.preventDefault()
+        return
+      }
+      if (event.target instanceof Element && event.target.closest('button,textarea,input,summary,[contenteditable]')) return
+      if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        look(event.key === 'ArrowLeft' ? -0.13 : 0.13, 0)
+      } else if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+        look(0, event.key === 'ArrowUp' ? 0.18 : -0.18)
+      } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        setInput('keyboard')
+        if (event.key === 'ArrowUp' && current.stage === 'pebble' && !event.repeat) useAction(true)
+        else if (current.stage === 'approach' || current.stage === 'onward') {
+          const end = current.stage === 'approach' ? worldRef.current?.tutorialStop ?? 1 : 1
+          walk(false)
+          current.progress = clamp(current.progress + (event.key === 'ArrowUp' ? 0.018 : -0.018), 0, end)
+          if (current.progress >= end) arrive()
+        } else if (current.stage === 'intro' && event.key === 'ArrowUp' && !event.repeat) useAction()
+      } else if (event.code === 'Space' || event.key === 'Enter') {
+        setInput('keyboard')
+        useAction()
+      } else return
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', handleKeys)
+    return () => window.removeEventListener('keydown', handleKeys)
+  })
 
   function beginDrag(event: PointerEvent<HTMLDivElement>) {
     if (event.button !== 0 || drag.current) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY }
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, moved: false }
+    setInput(event.pointerType === 'touch' ? 'touch' : 'mouse')
   }
 
   function moveDrag(event: PointerEvent<HTMLDivElement>) {
     const point = drag.current
     if (point?.id !== event.pointerId) return
+    if (!point.moved && Math.hypot(point.startX - event.clientX, point.startY - event.clientY) < 7) return
+    point.moved = true
     look((point.x - event.clientX) * 0.006, (event.clientY - point.y) * 0.005)
     point.x = event.clientX
     point.y = event.clientY
   }
+
+  function endDrag(event: PointerEvent<HTMLDivElement>) {
+    const point = drag.current
+    if (point?.id !== event.pointerId) return
+    drag.current = null
+    if (!point.moved && motion.current.stage === 'pebble' && worldRef.current?.hitsPebble(event.clientX, event.clientY)) useAction()
+  }
+
+  function openMap() {
+    const current = motion.current
+    if (!worldRef.current || current.stage === 'reflect') return
+    walk(false)
+    current.mapOpen = true
+    if (current.stage === 'inspect') current.holdAfterInspection = true
+    setMenu(false)
+    setMap(worldRef.current.location(current.progress))
+  }
+
+  function closeMap() {
+    motion.current.mapOpen = false
+    lastAction.current = performance.now()
+    setMap(null)
+    requestAnimationFrame(() => mapButton.current?.focus())
+  }
+
+  function closeMemory() {
+    transition('memory')
+    requestAnimationFrame(() => surface.current?.focus())
+  }
+
+  const speech = stage === 'intro' ? returning ? '또 왔구나. 같이 걸을래?' : '나를 따라와 볼래?'
+    : stage === 'notice' ? '잠깐, 저기 반짝이는 거 보여?'
+    : stage === 'pebble' ? cue ? instructions[input] : '예쁜 조약돌이네.'
+    : stage === 'inspect' && cue ? '물에 젖으니까 줄무늬가 보이네.'
+    : stage === 'approach' && walking ? '저 돌다리 너머에 내가 좋아하는 자리가 있어.'
+    : stage === 'memory' ? `여기서 잠깐 쉬자. ${memoryPrompt}` : null
+  const action = stage === 'intro' ? '따라가기' : stage === 'pebble' ? '줍기' : stage === 'memory' ? '기억 꺼내기'
+    : stage === 'approach' || stage === 'onward' ? walking ? '멈추기' : '다시 걷기' : null
 
   return (
     <section className="absolute inset-0 isolate overflow-hidden bg-[#28332c] text-[#fff4e7]" aria-label="3D 숲길 산책">
@@ -146,9 +272,9 @@ export default function RetroWalk() {
         aria-label="숲길 1인칭 시야"
         aria-describedby="walk-help"
         className={`absolute inset-0 touch-none cursor-grab outline-none active:cursor-grabbing focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-[#f1c7b5] ${retro ? 'contrast-[.94] saturate-[.84] sepia-[.10]' : ''}`}
-        onKeyDown={handleKeys}
         onPointerDown={beginDrag}
         onPointerMove={moveDrag}
+        onPointerUp={endDrag}
         onLostPointerCapture={() => { drag.current = null }}
       />
       {retro && !failed && (
@@ -158,34 +284,52 @@ export default function RetroWalk() {
           <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_50%_44%,transparent_51%,#32283a30_100%)]" />
         </div>
       )}
+      <p id="walk-help" className="sr-only">Space 또는 Enter로 현재 행동. 드래그 또는 좌우 방향키로 둘러보기. Shift + 위아래 방향키로 시선 높이 조절.</p>
       {failed ? (
         <div className="absolute inset-0 grid place-items-center bg-cover bg-center px-5" style={{ backgroundImage: `url("${photos}")` }}>
-          <p className="rounded-xl bg-[#272c27] px-5 py-4 text-center text-sm">이 기기에서는 3D 산책을 열 수 없어요. 위의 ‘그림 산책’으로 같은 길을 둘러볼 수 있습니다.</p>
+          <p className="rounded-xl bg-[#272c27] px-5 py-4 text-center text-sm">이 기기에서는 3D 산책을 열 수 없어요. WebGL을 지원하는 브라우저에서 다시 열어 주세요.</p>
         </div>
       ) : (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-linear-to-t from-[#171c18]/90 to-transparent px-4 pt-16 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-8 sm:pb-8">
-          <div className="mx-auto flex max-w-5xl flex-wrap items-end justify-between gap-4">
-            <div>
-              <p aria-live="polite" className="mb-1 text-sm font-medium tracking-wide text-[#f1d5c1]">{finished ? '숲길 안쪽에 도착했어요' : location}</p>
-              <p id="walk-help" className="text-sm text-[#fff4e7]">드래그로 둘러보기 <span className="hidden sm:inline">· Shift + ↓로 발 보기</span></p>
-            </div>
-            <div className="pointer-events-auto flex w-full gap-2 sm:w-auto">
-              <button aria-pressed={retro} onClick={() => setRetro(on => !on)}
-                className={`min-h-11 flex-1 whitespace-nowrap rounded-full border px-3 text-sm font-medium text-[#fff4e7] sm:flex-none sm:px-4 ${retro ? 'border-[#e5bea8] bg-[#584239] hover:bg-[#6a5044]' : 'border-[#948678] bg-[#292c26] hover:bg-[#43483e]'}`}>
-                레트로 필터
-              </button>
-              <button onClick={reset} className="min-h-11 flex-1 whitespace-nowrap rounded-full border border-[#948678] bg-[#292c26] px-3 text-sm font-medium text-[#fff4e7] hover:bg-[#43483e] sm:flex-none sm:px-4">
-                처음으로
-              </button>
-              <button onClick={toggle} className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#efd5c3] px-3 text-sm font-semibold text-[#332a26] hover:bg-[#ffe6d1] sm:min-w-32 sm:flex-none sm:px-5">
-                <svg aria-hidden="true" viewBox="0 0 16 16" className="size-4 fill-current">
-                  {walking ? <path d="M4 3h3v10H4zm5 0h3v10H9z" /> : <path d="M5 2.5 13 8l-8 5.5z" />}
-                </svg>
-                {walking ? '잠시 멈춤' : finished ? '다시 걷기' : '걷기'}
-              </button>
-            </div>
+        <>
+          <div className="absolute top-4 left-4 z-20 sm:top-7 sm:left-8"
+            onKeyDown={event => { if (event.key === 'Escape' && menu) { setMenu(false); menuButton.current?.focus() } }}>
+            <button ref={menuButton} type="button" aria-label="산책 메뉴" aria-expanded={menu} aria-controls="walk-menu"
+              onClick={() => { setMenu(!menu); setHelp(false) }}
+              className="grid size-11 place-items-center rounded-full border border-[#91836c] bg-[#272e25] shadow-lg hover:bg-[#3b4637]">
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
+            </button>
+            {menu && <div id="walk-menu" className="mt-2 grid w-[min(15rem,calc(100vw-2rem))] rounded-2xl border border-[#8a806a] bg-[#272e25] p-1.5 text-sm shadow-xl">
+              <button type="button" aria-pressed={retro} className="flex min-h-11 items-center justify-between rounded-xl px-3 text-left hover:bg-[#404d3e]" onClick={() => setRetro(on => !on)}>레트로 필터 <span>{retro ? '켜짐' : '꺼짐'}</span></button>
+              <button type="button" className="min-h-11 rounded-xl px-3 text-left hover:bg-[#404d3e]" onClick={reset}>처음으로</button>
+              <button type="button" aria-expanded={help} className="min-h-11 rounded-xl px-3 text-left hover:bg-[#404d3e]" onClick={() => setHelp(!help)}>조작 도움말</button>
+              {help && <p className="px-3 pt-1 pb-3 leading-relaxed text-[#f5e7d0]">화면을 드래그해 둘러봐요. Space나 Enter로 지금 행동을 하고, Shift + ↑/↓로 위아래를 봐요.</p>}
+            </div>}
           </div>
-        </div>
+          {stage !== 'reflect' && <button ref={mapButton} type="button" aria-label="마을 지도" aria-haspopup="dialog"
+            onClick={openMap} className={`${mapButtonClass} border-[#91836c] bg-[#272e25] text-[#faebd0] hover:bg-[#3b4637]`}><MapIcon /></button>}
+          {!map && stage !== 'reflect' && <>
+            <div className={`absolute left-4 max-w-[min(16rem,calc(100vw-2rem))] sm:left-8 sm:max-w-80 ${stage === 'intro' || stage === 'approach' ? 'top-[27%]' : 'top-[32%]'}`} aria-live="polite">
+              {speech && <p className="pointer-events-none rounded-[14px] rounded-bl-sm border border-[#b4a886]/65 bg-[#272e25]/95 px-3.5 py-2.5 text-sm leading-relaxed text-[#fff1d7] shadow-md sm:text-base">{speech}</p>}
+              {stage === 'pebble' && <button type="button" onClick={() => useAction(true)} className="mt-1 min-h-11 rounded-xl bg-[#272e25]/95 px-3 text-sm text-[#fff1d7] underline underline-offset-4 hover:bg-[#3b4637]">그냥 지나가기</button>}
+            </div>
+            {action && <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.2rem,calc(env(safe-area-inset-bottom)+0.75rem))] flex justify-center px-4 sm:bottom-8">
+              <button type="button" aria-keyshortcuts="Space Enter" onPointerDown={event => setInput(event.pointerType === 'touch' ? 'touch' : 'mouse')}
+                onClick={event => { if (event.detail === 0) setInput('keyboard'); useAction() }}
+                className="pointer-events-auto inline-flex min-h-11 items-center justify-center gap-3 rounded-full border border-[#f5d7b4] bg-[#f1debf] px-6 py-2.5 text-sm font-semibold text-[#302b22] shadow-[0_3px_24px_#161b16a0] hover:bg-[#ffeed4] focus-visible:outline-[#fff2d9]">
+                {action}
+                {stage === 'intro' && !returning && <kbd aria-hidden="true" className="hidden rounded border border-[#947d61] px-1.5 text-xs font-medium text-[#514431] sm:[@media(hover:hover)_and_(pointer:fine)]:inline">Space</kbd>}
+              </button>
+            </div>}
+          </>}
+          {map && <VillageMap position={map} onClose={closeMap} />}
+          {stage === 'reflect' && <dialog ref={memoryDialog} aria-labelledby="first-memory"
+            onCancel={event => { event.preventDefault(); closeMemory() }}
+            className="m-auto w-[min(25rem,calc(100%-2rem))] rounded-3xl border border-[#c5a87c] bg-[#f3e6cb] p-6 text-[#342e25] shadow-2xl backdrop:bg-[#1d251c]/65 sm:p-8">
+            <h2 id="first-memory" className="font-serif text-xl leading-snug">{memoryPrompt}</h2>
+            <p className="mt-3 text-sm leading-relaxed">지금은 마음속으로만 떠올려도 좋아요.</p>
+            <button autoFocus type="button" onClick={closeMemory} className="mt-5 min-h-11 rounded-full bg-[#38483b] px-5 text-sm font-semibold text-[#fff2d9] hover:bg-[#495c4b]">숲길로 돌아가기</button>
+          </dialog>}
+        </>
       )}
     </section>
   )

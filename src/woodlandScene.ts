@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { createGuide, type GuideFrame } from './woodlandGuide'
 
 type GroundPoint = [number, number]
 const forestTrail: GroundPoint[] = [[0, 13], [-0.1, 8], [-0.5, 5], [0.15, 2.5], [1.05, -1.75], [1.25, -5.5], [-0.7, -9], [-4.2, -11.4], [-7.4, -14.8], [-7.7, -18.2], [-5.9, -22.5], [-7.6, -28]]
@@ -442,6 +443,7 @@ export function createWoodland(surface: HTMLElement) {
   instance(placements.leaf, shrub, foliage, true)
   instance(placements.fern, fern, fernMaterial, true)
 
+  const guide = createGuide(scene, camera, route, groundY)
   const jacket = material('#55766b', { roughness: 0.96 })
   const cuff = material('#d4c5a6', { roughness: 0.94 })
   const skin = material('#b98061', { roughness: 0.89 })
@@ -477,6 +479,10 @@ export function createWoodland(surface: HTMLElement) {
     thumb.position.set(-side * 0.029, -0.012, -0.011)
     thumb.rotation.z = -side * 0.36
     thumb.scale.set(0.016, 0.029, 0.018)
+    const heldStone = meshOf(hand, guide.stoneShape, guide.wet)
+    heldStone.scale.set(0.061, 0.043, 0.030)
+    heldStone.position.set(-side * 0.032, 0.026, -0.028)
+    heldStone.visible = false
     camera.add(hand)
 
     const thigh = meshOf(scene, limb, trousers)
@@ -489,7 +495,7 @@ export function createWoodland(surface: HTMLElement) {
     sole.scale.set(0.088, 0.033, 0.16)
     sole.position.set(0, 0.039, -0.069)
     scene.add(boot)
-    return { side, upperSleeve, sleeve, sleeveEdge, hand, thigh, shin, boot }
+    return { side, upperSleeve, sleeve, sleeveEdge, hand, thumb, heldStone, thigh, shin, boot }
   })
 
   let hasRendered = false
@@ -505,7 +511,7 @@ export function createWoodland(surface: HTMLElement) {
   const knee = new T.Vector3()
   const ankle = new T.Vector3()
 
-  function draw(progress: number, yaw: number, pitch: number, stride: number, time: number, walking: boolean) {
+  function draw(progress: number, yaw: number, pitch: number, stride: number, time: number, walking: boolean, frame: GuideFrame) {
     const position = route.getPointAt(progress)
     const ahead = route.getPointAt(Math.min(1, progress + 6.1 / distance))
     const behind = route.getPointAt(Math.max(0, progress - 1.8 / distance))
@@ -514,13 +520,14 @@ export function createWoodland(surface: HTMLElement) {
     camera.position.set(position.x, 1.69 - 0.12 * bridge + stride, position.z)
     aim.set(position.x + Math.sin(angle + yaw) * 6, camera.position.y - 0.49 + pitch * 6, position.z - Math.cos(angle + yaw) * 6)
     camera.lookAt(aim)
+    guide.draw(progress, frame)
 
     const travel = progress * distance
     const gait = 1.36
     const verticalEdge = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
     const screenEdge = camera.aspect * verticalEdge
     const down = T.MathUtils.smoothstep(-pitch, 0.32, 1.45)
-    for (const { side, upperSleeve, sleeve, sleeveEdge, hand, thigh, shin, boot } of limbs) {
+    for (const { side, upperSleeve, sleeve, sleeveEdge, hand, thumb, heldStone, thigh, shin, boot } of limbs) {
       const step = travel / gait + (side === 1 ? 0.5 : 0)
       const phase = step % 1
       const armSwing = walking ? Math.sin(step * Math.PI * 2) : 0
@@ -531,6 +538,12 @@ export function createWoodland(surface: HTMLElement) {
       handCuff.copy(handBase).add(new T.Vector3(side * 0.034, 0.055, 0.04))
       elbow.set(side * (screenEdge * 0.58 + 0.071), -verticalEdge * (0.67 - down * 0.12), -0.51 - armSwing * 0.035)
       shoulder.set(side * (screenEdge * 0.42 + 0.12), -verticalEdge * 0.73, -0.29)
+      const inspect = side === 1 && frame.stage === 'inspect' ? frame.elapsed : -1
+      const lift = inspect < 0 ? 0 : frame.reduced ? 1 : T.MathUtils.smoothstep(inspect, 0.40, 1.06) * (1 - T.MathUtils.smoothstep(inspect, 2.12, 2.86))
+      if (lift) {
+        handBase.lerp(new T.Vector3(Math.min(screenEdge * 0.18, 0.12), -0.19, -0.52), lift)
+        handCuff.copy(handBase).add(new T.Vector3(0.053, -0.054, 0.039))
+      }
       fit(upperSleeve, shoulder, elbow, 0.086)
       fit(sleeve, elbow, handCuff, 0.076)
       fit(sleeveEdge, handCuff, handBase, 0.056)
@@ -538,6 +551,10 @@ export function createWoodland(surface: HTMLElement) {
       hand.position.copy(handBase).addScaledVector(handDirection, 0.038)
       hand.quaternion.setFromUnitVectors(vertical, handDirection)
       hand.rotateY(side * 0.52)
+      heldStone.visible = inspect >= 0.56 && inspect <= 2.75
+      const brush = !frame.reduced && inspect >= 1.10 && inspect <= 2.08 ? Math.sin(Math.PI * (inspect - 1.10) / 0.98) : 0
+      thumb.position.y = -0.012 + 0.052 * brush
+      heldStone.rotation.y = brush * 0.26
 
       const swingPhase = walking ? T.MathUtils.smoothstep(phase, 0.58, 1) : 0
       const footTravel = walking ? travel + (0.40 - phase * gait) + swingPhase * gait : travel + 0.13
@@ -568,6 +585,9 @@ export function createWoodland(surface: HTMLElement) {
   return {
     distance,
     draw,
+    tutorialStop: guide.stop,
+    location: guide.location,
+    hitsPebble: (x: number, y: number) => guide.hit(x, y, surface.getBoundingClientRect()),
     resize() {
       const { clientWidth: width, clientHeight: height } = surface
       if (!width || !height) return
@@ -577,6 +597,7 @@ export function createWoodland(surface: HTMLElement) {
       renderer.setSize(width, height, false)
     },
     dispose() {
+      guide.dispose()
       geometries.forEach(g => g.dispose())
       materials.forEach(m => m.dispose())
       textures.forEach(t => t.dispose())
