@@ -7,6 +7,7 @@ import GinkgoMotion from './GinkgoMotion'
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 const photos = `${import.meta.env.BASE_URL}art/village-woodland.webp`
 const originalArtwork = `${import.meta.env.BASE_URL}art/ginkgo-walk-original.png`
+const defaultIllustrationMode = false
 const grain = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156" viewBox="0 0 156 156"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".81" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="156" height="156" filter="url(#g)"/></svg>')}")`
 const memoryPrompt = '올해 혼자라고 느꼈던 순간, 너는 어떤 모습이었어?'
 const visitKey = 'woodland-first-walk-completed'
@@ -35,9 +36,9 @@ export default function RetroWalk() {
   const [failed, setFailed] = useState(false)
   const [artworkFailed, setArtworkFailed] = useState(false)
   const [walking, setWalking] = useState(false)
-  const [retro, setRetro] = useState(false)
-  const [illustration, setIllustration] = useState(true)
-  const illustrationMode = useRef(true)
+  const [retro, setRetro] = useState(!defaultIllustrationMode)
+  const [illustration, setIllustration] = useState(defaultIllustrationMode)
+  const illustrationMode = useRef(defaultIllustrationMode)
   const [stage, setStage] = useState<GuideStage>('intro')
   const [cue, setCue] = useState(false)
   const [returning, setReturning] = useState(hasVisited)
