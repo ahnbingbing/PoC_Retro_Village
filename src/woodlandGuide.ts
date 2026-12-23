@@ -176,6 +176,20 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
   })
   const whiskerShape = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(whiskerPositions, 3))
   head.add(new T.LineSegments(whiskerShape, whiskers))
+  const fan = new T.Shape()
+  fan.moveTo(0, 0)
+  fan.bezierCurveTo(-.014, .009, -.029, .013, -.034, .032)
+  fan.quadraticCurveTo(-.029, .043, -.018, .038)
+  fan.quadraticCurveTo(-.013, .048, -.003, .039)
+  fan.lineTo(0, .031)
+  fan.quadraticCurveTo(.006, .053, .018, .043)
+  fan.quadraticCurveTo(.032, .047, .034, .032)
+  fan.quadraticCurveTo(.029, .016, 0, 0)
+  const ginkgoShape = new T.ShapeGeometry(fan, 9)
+  const ginkgoColor = material('#b7ae43', { side: T.DoubleSide, roughness: 1 })
+  const ginkgoLeaf = shape(head, ginkgoShape, ginkgoColor, .100, .094, -.070, 1.12, 1.12, 1.12)
+  ginkgoLeaf.rotation.set(.10, -.36, -2.15)
+  ginkgoLeaf.visible = false
   const legScale = .80
   const legHeight = .215 * legScale
   const feet = Array.from({ length: 4 }, (_, i) => {
@@ -231,6 +245,7 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
 
   function draw(p: number, frame: GuideFrame) {
     const { stage, elapsed, time, reduced, pebbleTaken } = frame
+    ginkgoLeaf.visible = false
     pebble.position.set(0.21, 0.13, 4.88)
     shine.position.set(0.21, 0.29, 4.88)
     pebble.visible = !pebbleTaken || (stage === 'inspect' && elapsed < 0.56)
@@ -305,6 +320,7 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
     stop, location, draw, stoneShape, wet,
     placeInPainting(catPosition: T.Vector3, stonePosition: T.Vector3, cameraYaw: number, progress: number, frame: GuideFrame) {
       cat.position.copy(catPosition)
+      ginkgoLeaf.visible = true
       const towardViewer = Math.atan2(cat.position.x - camera.position.x, cat.position.z - camera.position.z)
       const atWall = frame.stage === 'intro' || (frame.stage === 'approach' && progress < stop * .86)
       const side = atWall ? -Math.PI / 2 - cameraYaw : -Math.PI * .77 - cameraYaw
@@ -323,8 +339,8 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
       return projected.z < 1 && Math.hypot(x - (bounds.left + (projected.x + 1) * bounds.width / 2), y - (bounds.top + (1 - projected.y) * bounds.height / 2)) < 29
     },
     dispose() {
-      for (const g of [oval, earShell, noseShape, smileShape, rock, tube, torsoShape, faceShape, frontLeg, hindLeg, tailShape, stoneShape, whiskerShape]) g.dispose()
-      for (const m of [fur, coat, cream, innerEar, nose, iris, pupil, smile, eyeLight, wood, wet, whiskers, ...rocks]) m.dispose()
+      for (const g of [oval, earShell, noseShape, smileShape, rock, tube, torsoShape, faceShape, frontLeg, hindLeg, tailShape, stoneShape, whiskerShape, ginkgoShape]) g.dispose()
+      for (const m of [fur, coat, cream, innerEar, nose, iris, pupil, smile, eyeLight, wood, wet, whiskers, ginkgoColor, ...rocks]) m.dispose()
     },
   }
 }

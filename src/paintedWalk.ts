@@ -12,24 +12,15 @@ type Plate = {
   light?: readonly [number, number, number]
 }
 
-// Coordinates refer to the untouched source paintings, not the viewport.
-const village: Plate = {
-  file: 'village-woodland.webp', width: 1536, height: 1024, focus: [726, 529],
-  wind: [[82, 82, 266, 182, 3], [403, 113, 236, 190, 2], [950, 373, 133, 135, 2.4], [345, 768, 237, 188, 4], [1052, 892, 410, 221, 4.7]],
+// The first plate is the supplied concept with the painted cat, controls and pickup removed.
+const ginkgo: Plate = {
+  file: 'ginkgo-walk-clean.webp', width: 1672, height: 941, focus: [818, 487],
+  wind: [[195, 114, 306, 163, 4.3], [538, 52, 324, 183, 4], [991, 38, 319, 148, 3.5], [48, 775, 166, 298, 4.5], [1597, 770, 171, 249, 4.6]],
   river: [
-    'M149 641Q274 674 340 656Q474 638 579 665L838 679L616 784Q565 800 479 770L388 745 280 704Z',
-    'M931 695Q1072 707 1226 736L1536 781V1004L1410 973 1242 907 1090 889 975 849 854 839 753 812Q802 741 931 695Z',
+    'M858 463Q918 452 965 466L1006 480 1007 499 1053 517 1129 513 1214 505 1244 522 1167 533 1052 539 1015 568 920 594 863 601 817 566 845 538 939 540 959 516 923 497 890 487Z',
+    'M1197 539L1272 536 1310 524 1397 517 1431 553 1510 572 1591 567 1665 582 1658 613 1570 645 1470 681 1491 712 1554 716 1522 764 1454 818 1384 805 1359 779 1292 753 1324 732 1299 706 1248 695 1211 664 1188 633 1167 605 1168 591 1230 585 1280 569 1249 555Z',
   ],
-  light: [821, 750, 370],
-}
-const portrait: Plate = {
-  file: 'village-portrait.webp', width: 768, height: 1792, focus: [367, 864],
-  wind: [[109, 95, 207, 171, 4], [702, 681, 143, 209, 3], [127, 1196, 243, 268, 4], [628, 1360, 251, 335, 4.5]],
-  river: [
-    'M84 869Q188 914 332 934L366 953L338 1028 327 1087Q270 1107 197 1061L95 1059Z',
-    'M462 949Q539 960 645 961L768 1001 722 1124 622 1141 516 1157 460 1117 466 1055Z',
-  ],
-  light: [277, 1003, 173],
+  light: [1328, 665, 247],
 }
 const bank: Plate = {
   file: 'walk-bank.webp', width: 1536, height: 1024, focus: [775, 627],
@@ -103,16 +94,15 @@ export function createPaintedWalk(surface: HTMLElement) {
       assets.set(plate, { image, mask, patches })
     }).catch(() => { /* The existing 3D view remains visible if the illustration is unavailable. */ })
   }
-  for (const plate of [village, portrait, bank, creek, woods]) load(plate)
+  for (const plate of [ginkgo, bank, creek, woods]) load(plate)
 
   function draw(progress: number, stop: number, yaw: number, pitch: number, step: number, frame: GuideFrame) {
-    const first = width / height < .72 && assets.has(portrait) ? portrait : village
     const phase = clamp(progress / stop, 0, 1)
     const onward = clamp((progress - stop) / (1 - stop), 0, 1)
-    const pass = ease(onward, .06, .16)
+    const pass = ease(onward, .085, .17)
     const enterWoods = ease(onward, .28, .43)
-    const reachBank = ease(phase, .61, .90)
-    const stages = [first, bank, creek, woods]
+    const reachBank = ease(onward, .018, .085)
+    const stages = [ginkgo, bank, creek, woods]
     const travel = enterWoods > 0 ? 2 + enterWoods : pass > 0 ? 1 + pass : reachBank
     const index = Math.floor(travel)
     let base = index
@@ -128,11 +118,14 @@ export function createPaintedWalk(surface: HTMLElement) {
       const asset = assets.get(plate)!
       const { image, mask, patches } = asset
       const narrow = width / height < .72
-      const zoom = plate === first ? phase * .19 : plate === bank ? .04 + onward * .16 : plate === creek ? onward * .17 : onward * .24
-      const scale = Math.max(width / plate.width, height / plate.height) * (1.045 + zoom)
-      const focusX = mix(plate.focus[0], plate.width * .50, plate === first ? phase * .52 : onward * .13)
+      const advance = ease(phase, .06, .98)
+      const zoom = plate === ginkgo ? advance * .23 : plate === bank ? .04 + onward * .16 : plate === creek ? onward * .17 : onward * .24
+      const scale = Math.max(width / plate.width, height / plate.height) * ((plate === ginkgo ? 1.015 : 1.045) + zoom)
+      const focusX = plate === ginkgo ? mix(narrow ? 365 : plate.focus[0], narrow ? 1245 : 1084, advance)
+        : mix(plate.focus[0], plate.width * .50, onward * .13)
+      const focusY = plate === ginkgo ? mix(plate.focus[1], 666, advance) : plate.focus[1]
       const offsetX = clamp(width / 2 - focusX * scale - yaw * width * .085, width - plate.width * scale, 0)
-      const offsetY = clamp(height / 2 - plate.focus[1] * scale + pitch * height * .145 + step * height * .4, height - plate.height * scale, 0)
+      const offsetY = clamp(height / 2 - focusY * scale + pitch * height * .145 + step * height * .4, height - plate.height * scale, 0)
       const pin = (x: number, y: number, size: number): Anchor => ({ x: offsetX + x * scale, y: offsetY + y * scale, size: size * scale })
       ctx!.globalAlpha = opacity
       ctx!.setTransform(scale * ratio, 0, 0, scale * ratio, offsetX * ratio, offsetY * ratio)
@@ -143,7 +136,7 @@ export function createPaintedWalk(surface: HTMLElement) {
         ctx!.clip(mask)
         // Refract the original brushwork in narrow staggered bands rather than replacing the creek.
         ctx!.globalAlpha = opacity * .60
-        const start = plate === portrait ? 855 : plate === village ? 630 : 548
+        const start = plate === ginkgo ? 450 : 548
         for (let y = start; y < plate.height; y += 7) {
           const drift = 2.2 * Math.sin(y * .095 - time * 2.1) + 1.1 * Math.sin(y * .238 - time * 3.0)
           ctx!.drawImage(image, 0, y, plate.width, Math.min(7, plate.height - y), drift, y, plate.width, Math.min(7, plate.height - y))
@@ -172,16 +165,16 @@ export function createPaintedWalk(surface: HTMLElement) {
 
       const walk = frame.stage === 'intro' ? catStroll * .43 : .43 + ease(phase, 0, .62) * .57
       const inAir = frame.reduced ? 0 : Math.sin(leap * Math.PI) * 54
-      const anchor = plate === portrait
-        ? pin(mix(139 + walk * 85, 275, leap), mix(479 + walk * 3, 585, leap) - inAir, mix(83, 117, leap))
-        : plate === village
-          ? pin(mix(442 + walk * 153, 662, leap), mix(386 - walk * 3, 494, leap) - inAir, mix(65, 112, leap))
-          : plate === bank
+      const bankWalk = ease(phase, .80, 1)
+      const anchor = plate === ginkgo
+        ? pin(mix(335 + walk * 252, 794, leap) + bankWalk * 304,
+          mix(552 - walk * 57, 662, leap) + bankWalk * 89 - inAir, mix(narrow ? 205 : 272, 204, leap))
+        : plate === bank
             ? pin(581 + onward * 175, 775 - onward * 635 - inAir * .48, 140 - onward * 120)
             : plate === creek
               ? pin(867 - onward * 230, 569 - onward * 235, 90 - onward * 62)
               : pin(741 - onward * 165, 704 - onward * 216, 116 - onward * 60)
-      const stone = plate === bank ? pin(narrow ? 766 : 736, 822, 22) : plate === portrait ? pin(431, 1156, 25) : pin(694, 837, 22)
+      const stone = plate === ginkgo ? pin(1353, 841, 56) : pin(narrow ? 766 : 736, 822, 22)
       return { anchor, stone }
     }
 

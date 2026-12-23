@@ -284,6 +284,7 @@ export default function RetroWalk() {
     : stage === 'approach' && walking ? '저 돌다리 너머에 내가 좋아하는 자리가 있어.'
     : stage === 'memory' ? `여기서 잠깐 쉬자. ${memoryPrompt}` : null
   const canAdvance = stage === 'intro' || stage === 'approach' || stage === 'onward'
+  const paintedIntro = illustration && stage === 'intro'
   const action = stage === 'pebble' ? '줍기' : stage === 'memory' ? '기억 꺼내기' : walking ? '멈추기' : null
 
   return (
@@ -339,15 +340,19 @@ export default function RetroWalk() {
           {stage !== 'reflect' && <button ref={mapButton} type="button" aria-label="마을 지도" aria-haspopup="dialog"
             onClick={openMap} className={`${mapButtonClass} border-[#91836c] bg-[#272e25] text-[#faebd0] hover:bg-[#3b4637]`}><MapIcon /></button>}
           {!map && stage !== 'reflect' && <>
-            <div className={`absolute left-4 max-w-[min(16rem,calc(100vw-2rem))] sm:left-8 sm:max-w-80 ${stage === 'intro' || stage === 'approach' ? 'top-[27%]' : 'top-[32%]'}`} aria-live="polite">
+            {!paintedIntro && <div className={`absolute left-4 max-w-[min(16rem,calc(100vw-2rem))] sm:left-8 sm:max-w-80 ${stage === 'intro' || stage === 'approach' ? 'top-[27%]' : 'top-[32%]'}`} aria-live="polite">
               {speech && <p className="pointer-events-none rounded-[14px] rounded-bl-sm border border-[#b4a886]/65 bg-[#272e25]/95 px-3.5 py-2.5 text-sm leading-relaxed text-[#fff1d7] shadow-md sm:text-base">{speech}</p>}
               {stage === 'pebble' && <button type="button" onClick={() => useAction(true)} className="mt-1 min-h-11 rounded-xl bg-[#272e25]/95 px-3 text-sm text-[#fff1d7] underline underline-offset-4 hover:bg-[#3b4637]">그냥 지나가기</button>}
-            </div>
+            </div>}
             {(action || canAdvance) && <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.2rem,calc(env(safe-area-inset-bottom)+0.75rem))] flex justify-center px-4 sm:bottom-8">
               {!action ? <button type="button" aria-label="앞으로 걷기" aria-keyshortcuts="ArrowUp"
                 onClick={event => moveAlongTrail(2.65, event.detail === 0 ? 'keyboard' : window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse')}
-                className="pointer-events-auto grid size-11 place-items-center rounded-full border border-[#f4e0ba] bg-[#272e25]/95 text-[#ffedc8] shadow-lg hover:bg-[#465142] focus-visible:outline-[#fff2d9]">
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5.5 12 6.5-6.5 6.5 6.5M12 6v13" /></svg>
+                className={`pointer-events-auto rounded-full border bg-[#272e25]/95 text-[#ffedc8] shadow-lg hover:bg-[#465142] focus-visible:outline-[#fff2d9] ${paintedIntro ? 'flex min-h-14 w-full max-w-[28rem] items-center justify-between gap-3 border-[#e7b85f] px-5 text-base sm:text-xl' : 'grid size-11 place-items-center border-[#f4e0ba]'}`}>
+                {paintedIntro ? <>
+                  <svg aria-hidden="true" viewBox="0 0 36 32" className="size-8 shrink-0 text-[#e7b85f]" fill="currentColor"><path d="M18.2 26C13 21 3 24 3 17c0-3 2-5 5-5C6 8 9 5 13 6c0-4 5-5 8-1l-1 8c4-7 9-7 12-3 5 7-7 7-12 16 4 4 8 4 13 3-4 3-11 1-15-3Z" /></svg>
+                  <span>{speech}</span>
+                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 shrink-0 text-[#e7b85f]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></svg>
+                </> : <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5.5 12 6.5-6.5 6.5 6.5M12 6v13" /></svg>}
               </button> :
               <button type="button" aria-keyshortcuts="Space Enter" onPointerDown={event => setInput(event.pointerType === 'touch' ? 'touch' : 'mouse')}
                 onClick={event => { if (event.detail === 0) setInput('keyboard'); useAction() }}
