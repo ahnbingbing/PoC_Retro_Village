@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { createWoodland } from './woodlandScene'
 import VillageMap, { MapIcon, mapButtonClass } from './VillageMap'
 import type { GuideStage, TrailLocation } from './woodlandGuide'
+import GinkgoMotion from './GinkgoMotion'
 
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 const photos = `${import.meta.env.BASE_URL}art/village-woodland.webp`
@@ -312,10 +313,17 @@ export default function RetroWalk() {
       )}
       <p id="walk-help" className="sr-only">위아래 방향키로 앞뒤로 걷거나 화면 아래의 길을 클릭해 앞으로 가요. 드래그나 좌우 방향키로 둘러보고, Shift + 위아래 방향키로 시선 높이를 바꿔요.</p>
       {paintedIntro && (
-        <div className="absolute inset-0 z-10 grid place-items-center bg-[#28332c]">
+        <div className="absolute inset-0 z-10 grid place-items-center overflow-hidden bg-[#292a22]">
+          <div aria-hidden="true" className="pointer-events-none absolute -inset-12 bg-cover bg-center blur-[35px]"
+            style={{ backgroundImage: `url("${originalArtwork}")` }} />
           <div className="relative aspect-[1672/941] w-[min(100%,177.68svh)]">
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-full h-full origin-center -scale-y-100 bg-cover bg-top blur-[14px] [mask-image:linear-gradient(to_bottom,black,transparent_57%)]"
+              style={{ backgroundImage: `url("${originalArtwork}")` }} />
+            <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-full h-full origin-center -scale-y-100 bg-cover bg-bottom blur-[14px] [mask-image:linear-gradient(to_top,black,transparent_57%)]"
+              style={{ backgroundImage: `url("${originalArtwork}")` }} />
             <img src={originalArtwork} alt="은행잎이 드리운 숲, 왼쪽 돌담 위의 은행이와 오른쪽 개울과 유리 건물이 그려진 원화" width={1672} height={941}
-              draggable={false} onError={() => setArtworkFailed(true)} className="block size-full" />
+              draggable={false} onError={() => setArtworkFailed(true)} className="relative block size-full" />
+            <GinkgoMotion src={originalArtwork} paused={!!map} />
             {!failed && <>
               <button ref={mapButton} type="button" aria-label="마을 지도" aria-haspopup="dialog" onClick={openMap}
                 className="absolute left-[95.87%] top-[7.01%] size-[5.1%] min-h-11 min-w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fff2d9]"
