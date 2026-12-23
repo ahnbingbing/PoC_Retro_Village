@@ -231,6 +231,8 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
 
   function draw(p: number, frame: GuideFrame) {
     const { stage, elapsed, time, reduced, pebbleTaken } = frame
+    pebble.position.set(0.21, 0.13, 4.88)
+    shine.position.set(0.21, 0.29, 4.88)
     pebble.visible = !pebbleTaken || (stage === 'inspect' && elapsed < 0.56)
     shine.intensity = pebble.visible && (stage === 'notice' || stage === 'pebble') ? (reduced ? 0.19 : 0.23 + 0.085 * Math.sin(time * 2.6)) : 0
     let phase = 0
@@ -301,6 +303,20 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
   }
   return {
     stop, location, draw, stoneShape, wet,
+    placeInPainting(catPosition: T.Vector3, stonePosition: T.Vector3, cameraYaw: number, progress: number, frame: GuideFrame) {
+      cat.position.copy(catPosition)
+      const towardViewer = Math.atan2(cat.position.x - camera.position.x, cat.position.z - camera.position.z)
+      const atWall = frame.stage === 'intro' || (frame.stage === 'approach' && progress < stop * .86)
+      const side = atWall ? -Math.PI / 2 - cameraYaw : -Math.PI * .77 - cameraYaw
+      const lead = frame.stage === 'intro'
+        ? smooth(frame.elapsed, 1.15, 1.60) * (1 - smooth(frame.elapsed, 2.53, 3.25))
+        : frame.stage === 'approach' || frame.stage === 'onward' ? (frame.moving ? 1 - turnTowardPlayer : .05) : 0
+      cat.rotation.y = side + wrapAngle(towardViewer - side) * .31 * (1 - lead)
+      head.rotation.y = lerp(T.MathUtils.clamp(wrapAngle(towardViewer - cat.rotation.y), -1.36, 1.36), 0, lead)
+      pebble.position.copy(stonePosition)
+      pebble.visible &&= frame.stage === 'notice' || frame.stage === 'pebble' || frame.stage === 'inspect'
+      shine.position.copy(pebble.position).add(new T.Vector3(0, .16, 0))
+    },
     hit(x: number, y: number, bounds: DOMRect) {
       if (!pebble.visible) return false
       projected.copy(pebble.position).project(camera)

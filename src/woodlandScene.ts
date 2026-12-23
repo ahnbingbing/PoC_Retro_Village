@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { createGuide, type GuideFrame } from './woodlandGuide'
+import { createPaintedWalk } from './paintedWalk'
 
 type GroundPoint = [number, number]
 const forestTrail: GroundPoint[] = [[0, 13], [-0.1, 8], [-0.5, 5], [0.15, 2.5], [1.05, -1.75], [1.25, -5.5], [-0.7, -9], [-4.2, -11.4], [-7.4, -14.8], [-7.7, -18.2], [-5.9, -22.5], [-7.6, -28]]
@@ -7,7 +8,8 @@ const curveOf = (points: GroundPoint[]) => new T.CatmullRomCurve3(points.map(([x
 const nearBank = (x: number) => 4.65 + 0.45 * Math.sin(x * 0.35)
 const farBank = (x: number) => -1.4 + 0.42 * Math.sin(x * 0.37 + 1)
 export function createWoodland(surface: HTMLElement) {
-  const renderer = new T.WebGLRenderer({ antialias: true, alpha: false })
+  const renderer = new T.WebGLRenderer({ antialias: true, alpha: true })
+  const painted = createPaintedWalk(surface)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   renderer.outputColorSpace = T.SRGBColorSpace
   renderer.toneMapping = T.ACESFilmicToneMapping
@@ -15,11 +17,12 @@ export function createWoodland(surface: HTMLElement) {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.domElement.setAttribute('aria-hidden', 'true')
-  renderer.domElement.className = 'block h-full w-full'
+  renderer.domElement.className = 'relative block h-full w-full'
   surface.append(renderer.domElement)
 
   const scene = new T.Scene()
-  scene.background = new T.Color('#ccd5d3')
+  const sky = new T.Color('#ccd5d3')
+  scene.background = sky
   scene.fog = new T.FogExp2('#becac4', 0.020)
   const camera = new T.PerspectiveCamera(57, 1, 0.065, 115)
   const ambient = new T.HemisphereLight('#e1edf5', '#675745', 1.52)
@@ -610,7 +613,13 @@ export function createWoodland(surface: HTMLElement) {
   instance(placements.grass, grass, grassMaterial, false)
   instance(placements.litter, fallenLeaf, leafLitter, false)
 
+  const environment = scene.children.filter(child => child !== ambient && child !== sun && child !== sun.target)
+  const sceneBeforeGuide = new Set(scene.children)
   const guide = createGuide(scene, camera, route, groundY)
+  // Only the guide's character and interactive pebble remain in front of the art.
+  for (const child of scene.children) {
+    if (!sceneBeforeGuide.has(child) && child instanceof T.Mesh && child.geometry !== guide.stoneShape) environment.push(child)
+  }
   const jacket = material('#55766b', { roughness: 0.96 })
   const cuff = material('#d4c5a6', { roughness: 0.94 })
   const skin = material('#b98061', { roughness: 0.89 })
@@ -662,6 +671,7 @@ export function createWoodland(surface: HTMLElement) {
     sole.scale.set(0.088, 0.033, 0.16)
     sole.position.set(0, 0.039, -0.069)
     scene.add(boot)
+    environment.push(thigh, shin, boot)
     return { side, upperSleeve, sleeve, sleeveEdge, hand, thumb, heldStone, thigh, shin, boot }
   })
 
@@ -676,17 +686,44 @@ export function createWoodland(surface: HTMLElement) {
   const hip = new T.Vector3()
   const knee = new T.Vector3()
   const ankle = new T.Vector3()
+  const catPin = new T.Vector3()
+  const stonePin = new T.Vector3()
+  let viewWidth = 1, viewHeight = 1
+  let paintedMode = false
 
-  function draw(progress: number, yaw: number, pitch: number, stride: number, time: number, walking: boolean, frame: GuideFrame) {
+  function placeAtPin(target: T.Vector3, pin: { x: number; y: number; size: number }, modelSize: number) {
+    const aperture = Math.tan(T.MathUtils.degToRad(camera.fov / 2))
+    const depth = modelSize * viewHeight / (2 * aperture * Math.max(1, pin.size))
+    target.set((pin.x / viewWidth * 2 - 1) * depth * aperture * camera.aspect,
+      (1 - pin.y / viewHeight * 2) * depth * aperture, -depth)
+    return camera.localToWorld(target)
+  }
+
+  function draw(progress: number, yaw: number, pitch: number, stride: number, time: number, walking: boolean, frame: GuideFrame, illustration = false) {
     const position = route.getPointAt(progress)
     const ahead = route.getPointAt(Math.min(1, progress + 6.1 / distance))
     const behind = route.getPointAt(Math.max(0, progress - 1.8 / distance))
     const angle = Math.atan2(ahead.x - behind.x, -(ahead.z - behind.z))
     const bridge = T.MathUtils.smoothstep(position.z, -2.7, -1) * (1 - T.MathUtils.smoothstep(position.z, 4.4, 6.3))
     camera.position.set(position.x, 1.69 - 0.12 * bridge + stride, position.z)
-    aim.set(position.x + Math.sin(angle + yaw) * 6, camera.position.y - 0.49 + pitch * 6, position.z - Math.cos(angle + yaw) * 6)
+    const look = angle + (illustration ? yaw * .31 : yaw)
+    aim.set(position.x + Math.sin(look) * 6, camera.position.y - 0.49 + (illustration ? pitch * .25 : pitch) * 6, position.z - Math.cos(look) * 6)
     camera.lookAt(aim)
+    camera.updateMatrixWorld()
     guide.draw(progress, frame)
+    const composition = illustration ? painted.draw(progress, guide.stop, yaw, pitch, stride, frame) : null
+    if (!!composition !== paintedMode) {
+      paintedMode = !!composition
+      painted.visible(paintedMode)
+      scene.background = paintedMode ? null : sky
+      renderer.setClearAlpha(paintedMode ? 0 : 1)
+      for (const child of environment) child.visible = !paintedMode
+      renderer.shadowMap.enabled = !paintedMode
+      renderer.shadowMap.needsUpdate = true
+    }
+    if (composition) {
+      guide.placeInPainting(placeAtPin(catPin, composition.cat, .55), placeAtPin(stonePin, composition.stone, .21), look, progress, frame)
+    }
 
     const travel = progress * distance
     const gait = 1.36
@@ -757,6 +794,9 @@ export function createWoodland(surface: HTMLElement) {
     resize() {
       const { clientWidth: width, clientHeight: height } = surface
       if (!width || !height) return
+      viewWidth = width
+      viewHeight = height
+      painted.resize(width, height)
       camera.aspect = width / height
       camera.fov = width < height ? 67 : 57
       camera.updateProjectionMatrix()
@@ -764,6 +804,7 @@ export function createWoodland(surface: HTMLElement) {
     },
     dispose() {
       disposed = true
+      painted.dispose()
       guide.dispose()
       geometries.forEach(g => g.dispose())
       materials.forEach(m => m.dispose())

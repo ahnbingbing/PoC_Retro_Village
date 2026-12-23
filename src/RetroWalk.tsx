@@ -32,7 +32,9 @@ export default function RetroWalk() {
   const memoryDialog = useRef<HTMLDialogElement>(null)
   const [failed, setFailed] = useState(false)
   const [walking, setWalking] = useState(false)
-  const [retro, setRetro] = useState(true)
+  const [retro, setRetro] = useState(false)
+  const [illustration, setIllustration] = useState(true)
+  const illustrationMode = useRef(true)
   const [stage, setStage] = useState<GuideStage>('intro')
   const [cue, setCue] = useState(false)
   const [returning, setReturning] = useState(hasVisited)
@@ -97,7 +99,7 @@ export default function RetroWalk() {
       const bob = state.walking && !reduced.matches ? Math.sin(state.progress * world.distance * 12) * 0.028 : 0
       world.draw(state.progress, state.yaw, state.pitch, bob, clock, state.walking && !reduced.matches, {
         stage: state.stage, elapsed: state.elapsed, time: clock, reduced: reduced.matches, pebbleTaken: state.pebbleTaken, moving: state.walking,
-      })
+      }, illustrationMode.current)
     }
     function frame(now: number) {
       const delta = prior ? clamp((now - prior) / 1000, 0, 0.16) : 0
@@ -191,8 +193,8 @@ export default function RetroWalk() {
 
   function look(x: number, y: number) {
     const state = motion.current
-    state.yaw = clamp(state.yaw + x, -1.36, 1.36)
-    state.pitch = clamp(state.pitch + y, -1.58, 0.48)
+    state.yaw = clamp(state.yaw + x, illustrationMode.current ? -.88 : -1.36, illustrationMode.current ? .88 : 1.36)
+    state.pitch = clamp(state.pitch + y, illustrationMode.current ? -.82 : -1.58, .48)
     state.idle = 0
   }
 
@@ -285,7 +287,7 @@ export default function RetroWalk() {
   const action = stage === 'pebble' ? '줍기' : stage === 'memory' ? '기억 꺼내기' : walking ? '멈추기' : null
 
   return (
-    <section className="absolute inset-0 isolate overflow-hidden bg-[#28332c] text-[#fff4e7]" aria-label="3D 숲길 산책">
+    <section className="absolute inset-0 isolate overflow-hidden bg-[#28332c] text-[#fff4e7]" aria-label={illustration ? '2.5D 원화 숲길 산책' : '3D 숲길 산책'}>
       <div
         ref={surface}
         tabIndex={failed ? undefined : 0}
@@ -308,7 +310,7 @@ export default function RetroWalk() {
       <p id="walk-help" className="sr-only">위아래 방향키로 앞뒤로 걷거나 화면 아래의 길을 클릭해 앞으로 가요. 드래그나 좌우 방향키로 둘러보고, Shift + 위아래 방향키로 시선 높이를 바꿔요.</p>
       {failed ? (
         <div className="absolute inset-0 grid place-items-center bg-cover bg-center px-5" style={{ backgroundImage: `url("${photos}")` }}>
-          <p className="rounded-xl bg-[#272c27] px-5 py-4 text-center text-sm">이 기기에서는 3D 산책을 열 수 없어요. WebGL을 지원하는 브라우저에서 다시 열어 주세요.</p>
+          <p className="rounded-xl bg-[#272c27] px-5 py-4 text-center text-sm">고양이와 함께 걷는 장면에는 WebGL이 필요해요. 지원하는 브라우저에서 다시 열어 주세요.</p>
         </div>
       ) : (
         <>
@@ -320,6 +322,14 @@ export default function RetroWalk() {
               <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="currentColor"><circle cx="5" cy="12" r="1.6" /><circle cx="12" cy="12" r="1.6" /><circle cx="19" cy="12" r="1.6" /></svg>
             </button>
             {menu && <div id="walk-menu" className="mt-2 grid w-[min(15rem,calc(100vw-2rem))] rounded-2xl border border-[#8a806a] bg-[#272e25] p-1.5 text-sm shadow-xl">
+              <button type="button" aria-pressed={illustration} className="flex min-h-11 items-center justify-between rounded-xl px-3 text-left hover:bg-[#404d3e]"
+                onClick={() => {
+                  illustrationMode.current = !illustrationMode.current
+                  setIllustration(illustrationMode.current)
+                  Object.assign(motion.current, { yaw: 0, pitch: 0 })
+                  setMenu(false)
+                  menuButton.current?.focus()
+                }}>2.5D 원화 배경 <span>{illustration ? '켜짐' : '꺼짐'}</span></button>
               <button type="button" aria-pressed={retro} className="flex min-h-11 items-center justify-between rounded-xl px-3 text-left hover:bg-[#404d3e]" onClick={() => setRetro(on => !on)}>레트로 필터 <span>{retro ? '켜짐' : '꺼짐'}</span></button>
               <button type="button" className="min-h-11 rounded-xl px-3 text-left hover:bg-[#404d3e]" onClick={reset}>처음으로</button>
               <button type="button" aria-expanded={help} className="min-h-11 rounded-xl px-3 text-left hover:bg-[#404d3e]" onClick={() => setHelp(!help)}>조작 도움말</button>
