@@ -15,44 +15,24 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
     return { x, z, label: z > 4.7 ? '개울 앞' : z > -1.65 ? '징검다리' : z > -12 ? '마을 어귀' : '숲길' }
   }
   const material = (color: string, settings: T.MeshStandardMaterialParameters = {}) => new T.MeshStandardMaterial({ color, roughness: 0.87, ...settings })
-  const hair = document.createElement('canvas')
-  hair.width = hair.height = 256
-  const brush = hair.getContext('2d')
-  if (brush) {
-    let seed = 1979
-    const rand = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296)
-    brush.fillStyle = '#999'
-    brush.fillRect(0, 0, 256, 256)
-    for (let i = 0; i < 9600; i++) {
-      const x = rand() * 256, y = rand() * 256, length = 3 + rand() * 10
-      brush.strokeStyle = i % 2 ? `rgba(230,220,198,${.12 + rand() * .45})` : `rgba(43,27,16,${.10 + rand() * .35})`
-      brush.lineWidth = .35 + rand() * .7
-      for (const offset of [0, -256]) {
-        brush.beginPath()
-        brush.moveTo(x + offset, y)
-        brush.quadraticCurveTo(x + offset + length * .5, y + 1.4, x + offset + length, y + 1)
-        brush.stroke()
-      }
-    }
-  }
-  const furGrain = new T.CanvasTexture(hair)
-  furGrain.wrapS = furGrain.wrapT = T.RepeatWrapping
-  const furSurface = { bumpMap: furGrain, bumpScale: .002, roughness: .93 }
-  const fur = material('#d49548', furSurface)
+  const furSurface = { roughness: .96 }
+  const fur = material('#edb081', furSurface)
   const coat = material('#ffffff', { ...furSurface, vertexColors: true })
-  const cream = material('#e5cc9e', furSurface)
-  const innerEar = material('#a66c61', furSurface)
-  const nose = material('#774b43', { roughness: .51 })
-  const iris = material('#b8ad62', { roughness: .31 })
-  const pupil = material('#211a16', { roughness: .29 })
+  const cream = material('#fff0d4', furSurface)
+  const innerEar = material('#db9d93', furSurface)
+  const nose = material('#cc827e', { roughness: .63 })
+  const iris = material('#573328', { roughness: .45 })
+  const pupil = material('#30201b', { roughness: .43 })
+  const smile = material('#9e6555')
+  const eyeLight = new T.MeshBasicMaterial({ color: '#ffe9d1' })
   const rocks = ['#827e70', '#918775', '#777268', '#99917e'].map(color => material(color, { flatShading: true }))
   const wood = material('#615040')
   const oval = new T.SphereGeometry(1, 28, 20)
   const rock = new T.DodecahedronGeometry(1, 1)
   const tube = new T.CylinderGeometry(1, 1, 1, 8)
-  const honey = new T.Color('#e0aa58')
-  const ginger = new T.Color('#995024')
-  const undercoat = new T.Color('#ead5ad')
+  const honey = new T.Color('#efb486')
+  const ginger = new T.Color('#bd7857')
+  const undercoat = new T.Color('#fff0d5')
   const painted = new T.Color()
   function tabby(geometry: T.BufferGeometry, paint: (x: number, y: number, z: number, u: number) => number, blend: (y: number) => number = y => 1 - smooth(y, -0.77, -0.27)) {
     const vertices = geometry.getAttribute('position')
@@ -61,17 +41,16 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
     for (let i = 0; i < vertices.count; i++) {
       const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i)
       const underside = blend(y) * .95
-      painted.copy(honey).lerp(undercoat, underside).lerp(ginger, paint(x, y, z, uv.getX(i)) * (1 - underside * 0.91))
-      painted.multiplyScalar(0.96 + 0.035 * Math.sin(x * 81 + z * 145) + 0.025 * Math.cos(y * 97 - x * 38))
+      painted.copy(honey).lerp(undercoat, underside).lerp(ginger, .63 * paint(x, y, z, uv.getX(i)) * (1 - underside * 0.91))
       painted.toArray(colors, i * 3)
     }
     geometry.setAttribute('color', new T.BufferAttribute(colors, 3))
     return geometry
   }
   const torsoShape = tabby(new T.SphereGeometry(1, 56, 36), (x, y, z) => {
-    const curve = z * 20 + Math.sin(y * 3.6 + z * 6) * 1.2 + Math.abs(x) * 2.8
-    const flanks = smooth(Math.cos(curve), 0.56, 0.92) * smooth(y, -.60 + .31 * Math.sin(z * 8), -.23 + .32 * Math.sin(z * 8))
-    return Math.max(flanks, .81 * smooth(y, .86, .99))
+    const curve = z * 13 + Math.sin(y * 2.5 + z * 2) + Math.abs(x) * 1.6
+    const flanks = smooth(Math.cos(curve), .35, .94) * smooth(y, -.42 + .26 * Math.sin(z * 8), -.11 + .26 * Math.sin(z * 8))
+    return Math.max(flanks, .39 * smooth(y, .85, .99))
   })
   const faceShape = tabby(new T.SphereGeometry(1, 60, 48), (x, y, z) => {
     const cheekX = Math.abs(x)
@@ -89,14 +68,14 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
     return g
   }
   sculpt(torsoShape, (x, y, z) => [
-    x * (.88 + .21 * Math.sin(z * 2.9) ** 2),
-    y * (.94 + .15 * Math.sin(z * 2.6) ** 2) + .12 * z - .09 * Math.max(0, -z),
+    x * (1 + .04 * Math.cos(z * 3)),
+    y * (.99 + .04 * Math.cos(z * 2)) + .045 * z,
     z,
   ])
   sculpt(faceShape, (x, y, z) => [
-    x * (1 - .31 * smooth(-y, .08, .89)),
-    y + .10 * Math.max(0, -z),
-    z - .35 * smooth(-z, .48, 1) * Math.exp(-8 * x * x - 12 * (y + .37) ** 2),
+    x * (1 + .11 * smooth(-y, -.10, .48) - .19 * smooth(-y, .60, .98)),
+    y + .045 * Math.max(0, -z),
+    z - .18 * smooth(-z, .48, 1) * Math.exp(-6 * x * x - 10 * (y + .38) ** 2),
   ])
   // One continuous profile per leg, from rounded shoulder or thigh through hock to toes.
   function legMesh(hind: boolean) {
@@ -126,14 +105,14 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
     g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
     g.setIndex(faces)
     g.computeVertexNormals()
-    return tabby(g, (x, y, z) => smooth(Math.cos(y * 94 + z * 24 + x * 10 + (hind ? 2 : .6)), .48, .92) * .83, y => 1 - smooth(y, -.205, -.168))
+    return tabby(g, (x, y, z) => smooth(Math.cos(y * 72 + z * 15 + x * 8 + (hind ? 2 : .6)), .44, .93) * .52, y => 1 - smooth(y, -.165, -.132))
   }
   const frontLeg = legMesh(false), hindLeg = legMesh(true)
   const earShell = sculpt(new T.SphereGeometry(1, 34, 26), (x, y, z) => {
-    const taper = .76 - .57 * y
-    return [x * taper + .18 * y, y, z * taper + .27 * y]
+    const taper = .90 - .42 * y
+    return [x * taper + .14 * y, y, z * taper + .16 * y]
   })
-  const almond = sculpt(new T.SphereGeometry(1, 32, 20), (x, y, z) => [x, y * (1 - .29 * Math.abs(x)) + x * .17, z])
+  const noseShape = sculpt(new T.SphereGeometry(1, 32, 20), (x, y, z) => [x * (1 + .22 * y), y, z])
   function shape(parent: T.Object3D, geo: T.BufferGeometry, mat: T.Material, x: number, y: number, z: number, w: number, h: number, d: number) {
     const part = new T.Mesh(geo, mat)
     part.position.set(x, y, z)
@@ -155,71 +134,77 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
   scene.add(cat)
   const torso = new T.Group()
   cat.add(torso)
-  shape(torso, torsoShape, coat, 0, 0.286, 0.022, 0.137, 0.122, 0.309)
-  const neck = shape(torso, torsoShape, coat, 0, 0.303, -0.205, 0.108, 0.104, 0.137)
-  neck.rotation.x = .40
+  shape(torso, torsoShape, coat, 0, 0.252, 0.025, 0.165, 0.149, 0.249)
+  const neck = shape(torso, torsoShape, coat, 0, 0.275, -0.146, 0.125, 0.126, 0.126)
+  neck.rotation.x = .32
   const head = new T.Group()
-  head.position.set(0, 0.35, -0.243)
+  head.position.set(0, 0.34, -0.19)
   cat.add(head)
-  shape(head, faceShape, coat, 0, 0.01, -0.011, 0.117, 0.099, 0.111)
-  shape(head, oval, cream, 0, -0.069, -0.104, 0.052, 0.021, 0.033)
-  shape(head, almond, nose, 0, -0.028, -0.147, 0.023, .011, .009)
-  shape(head, oval, pupil, 0, -.042, -.150, .0022, .010, .0015)
-  const whiskers = new T.LineBasicMaterial({ color: '#f1daba', transparent: true, opacity: 0.73 })
+  shape(head, faceShape, coat, 0, 0.014, -0.012, 0.143, 0.121, 0.125)
+  shape(head, oval, cream, 0, -0.071, -0.110, 0.071, 0.033, 0.040)
+  shape(head, noseShape, nose, 0, -0.032, -0.155, 0.016, .010, .009)
+  const smileShape = new T.TubeGeometry(new T.CatmullRomCurve3([
+    new T.Vector3(0, -.038, -.159), new T.Vector3(0, -.053, -.161),
+    new T.Vector3(.012, -.061, -.164), new T.Vector3(.027, -.061, -.168),
+    new T.Vector3(.042, -.054, -.167), new T.Vector3(.048, -.050, -.165),
+  ]), 20, .0019, 6, false)
+  const whiskers = new T.LineBasicMaterial({ color: '#ac7e63', transparent: true, opacity: .44 })
   const whiskerPositions: number[] = []
   const eyelids = [-1, 1].map(side => {
-    const ear = shape(head, earShell, fur, side * .081, .103, .002, side * .053, .075, .035)
-    ear.rotation.set(.18, -side * .24, -side * .19)
-    shape(ear, earShell, innerEar, .045, -.04, -.55, .67, .71, .62)
-    shape(head, oval, cream, side * .030, -.050, -.118, .036, .022, .032).rotation.z = side * .14
-    for (let i = 0; i < 5; i++) {
-      const root = new T.Vector3(side * (.045 + (i % 3) * .007), -.051 + i * .004, -.144)
-      shape(head, oval, nose, root.x, root.y, root.z, .0018, .0018, .0018)
-      const tip = new T.Vector3(side * (.135 + .022 * Math.sin(i * .65)), -.092 + i * .023, -.10 + i * .003)
-      const curve = new T.QuadraticBezierCurve3(root, new T.Vector3(side * .111, root.y + .010 + i * .005, -.158), tip)
+    const ear = shape(head, earShell, fur, side * .093, .112, .002, side * .060, .066, .040)
+    ear.rotation.set(.16, -side * .22, -side * .22)
+    shape(ear, earShell, innerEar, .015, -.05, -.55, .65, .68, .58)
+    shape(head, oval, cream, side * .029, -.048, -.128, .043, .024, .041).rotation.z = side * .12
+    shape(head, smileShape, smile, 0, 0, 0, side, 1, 1)
+    for (let i = 0; i < 2; i++) {
+      const root = new T.Vector3(side * .064, -.049 - i * .010, -.151)
+      const tip = new T.Vector3(side * (.146 - i * .013), -.047 - i * .029, -.112)
+      const curve = new T.QuadraticBezierCurve3(root, new T.Vector3(side * .108, root.y + .006, -.149), tip)
       const points = curve.getPoints(5)
       for (let j = 1; j < points.length; j++) whiskerPositions.push(...points[j - 1].toArray(), ...points[j].toArray())
     }
     const eye = new T.Group()
-    eye.position.set(side * 0.058, 0.026, -0.108)
-    eye.rotation.set(-.10, -side * 0.32, side * .15)
+    eye.position.set(side * .061, .027, -.123)
+    eye.rotation.set(-.05, -side * .34, 0)
     head.add(eye)
-    shape(head, almond, cream, eye.position.x, .014, -.108, .026, .010, .007).rotation.copy(eye.rotation)
-    shape(eye, almond, pupil, 0, 0, 0, side * .025, .014, .009)
-    shape(eye, almond, iris, 0, 0, -.006, side * .020, .011, .006)
-    shape(eye, oval, pupil, -.002, 0, -.011, .005, .010, .003)
-    shape(eye, oval, cream, -.007, .005, -.013, .0028, .0028, .0017)
+    shape(eye, oval, pupil, 0, 0, 0, .031, .035, .012)
+    shape(eye, oval, iris, 0, -.001, -.005, .029, .032, .011)
+    shape(eye, oval, pupil, -.002, .002, -.013, .017, .017, .006)
+    shape(eye, oval, eyeLight, -.010, .012, -.019, .0057, .0057, .0022)
+    shape(eye, oval, eyeLight, .010, -.011, -.016, .0024, .0024, .0011)
     return eye
   })
   const whiskerShape = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(whiskerPositions, 3))
   head.add(new T.LineSegments(whiskerShape, whiskers))
+  const legScale = .80
+  const legHeight = .215 * legScale
   const feet = Array.from({ length: 4 }, (_, i) => {
     const leg = new T.Group()
-    leg.position.set(i % 2 ? 0.065 : -0.065, 0.215, i < 2 ? -0.173 : 0.187)
+    leg.position.set(i % 2 ? .084 : -.084, legHeight, i < 2 ? -.124 : .148)
     cat.add(leg)
-    shape(leg, i < 2 ? frontLeg : hindLeg, coat, 0, 0, 0, 1, 1, 1)
+    shape(leg, i < 2 ? frontLeg : hindLeg, coat, 0, 0, 0, 1.12, legScale, 1.05)
     return leg
   })
   const tail = new T.Group()
-  tail.position.set(0, 0.267, 0.23)
+  tail.position.set(0, 0.256, 0.205)
   cat.add(tail)
   const tailCurve = new T.CatmullRomCurve3([
-    new T.Vector3(0, 0, 0), new T.Vector3(0.011, 0.037, 0.134), new T.Vector3(-0.011, 0.15, 0.235),
-    new T.Vector3(-0.045, 0.28, 0.239), new T.Vector3(-0.078, 0.344, 0.198),
+    new T.Vector3(0, 0, 0), new T.Vector3(.015, .039, .114), new T.Vector3(.012, .136, .198),
+    new T.Vector3(-.022, .253, .200), new T.Vector3(-.077, .310, .146), new T.Vector3(-.111, .298, .092),
   ])
   const tailShape = new T.TubeGeometry(tailCurve, 56, .037, 14)
   const tailVertices = tailShape.getAttribute('position')
   for (let i = 0; i <= 56; i++) {
     const t = i / 56
     const center = tailCurve.getPointAt(t)
-    const radius = (1 - t * .44) * (1 - .96 * smooth(t, .94, 1))
+    const radius = (1 - t * .28) * (1 - .995 * smooth(t, .90, 1))
     for (let j = 0; j <= 14; j++) {
       const k = i * 15 + j
       tailVertices.setXYZ(k, lerp(center.x, tailVertices.getX(k), radius), lerp(center.y, tailVertices.getY(k), radius), lerp(center.z, tailVertices.getZ(k), radius))
     }
   }
   tailShape.computeVertexNormals()
-  tabby(tailShape, (_x, _y, _z, u) => Math.max(smooth(Math.cos(u * 41 + .6), .26, .85), smooth(u, .88, .98)), () => 0)
+  tabby(tailShape, (_x, _y, _z, u) => .81 * Math.max(smooth(Math.cos(u * 31 + .6), .26, .85), smooth(u, .89, .98)), () => 0)
   shape(tail, tailShape, coat, 0, 0, 0, 1, 1, 1)
 
   const stoneShape = new T.IcosahedronGeometry(1, 2)
@@ -301,7 +286,7 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
       turn = lerp(turn, T.MathUtils.clamp(relative - bodyHalfTurn, -1.50, 1.50), turnTowardPlayer)
     }
     torso.position.y = reduced ? 0 : (pace ? Math.sin(pace * 2) * 0.012 : 0) - dip
-    head.position.y = 0.35 + torso.position.y * 0.82
+    head.position.y = 0.34 + torso.position.y * 0.82
     head.rotation.set(stage === 'notice' || stage === 'pebble' ? -0.28 : 0.04 * turnTowardPlayer, turn, 0.075 * turnTowardPlayer)
     const blink = reduced ? 0 : Math.max(0, 1 - Math.abs(((time + 4) % 5) - 0.31) / 0.27)
     for (const eye of eyelids) eye.scale.y = 1 - blink * 0.94
@@ -310,7 +295,7 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
     feet.forEach((leg, i) => {
       const step = pace + (i === 0 || i === 3 ? 0 : Math.PI)
       leg.rotation.x = pace ? Math.sin(step) * (i < 2 ? .41 : .34) : 0
-      leg.position.y = .215 + (pace ? Math.max(0, Math.cos(step)) * .032 : 0)
+      leg.position.y = legHeight + (pace ? Math.max(0, Math.cos(step)) * .032 : 0)
       if (!reduced && jump > 0 && jump < 1) leg.rotation.x -= Math.sin(jump * Math.PI) * (i < 2 ? 0.72 : -0.52)
     })
   }
@@ -322,9 +307,8 @@ export function createGuide(scene: T.Scene, camera: T.PerspectiveCamera, route: 
       return projected.z < 1 && Math.hypot(x - (bounds.left + (projected.x + 1) * bounds.width / 2), y - (bounds.top + (1 - projected.y) * bounds.height / 2)) < 29
     },
     dispose() {
-      furGrain.dispose()
-      for (const g of [oval, earShell, almond, rock, tube, torsoShape, faceShape, frontLeg, hindLeg, tailShape, stoneShape, whiskerShape]) g.dispose()
-      for (const m of [fur, coat, cream, innerEar, nose, iris, pupil, wood, wet, whiskers, ...rocks]) m.dispose()
+      for (const g of [oval, earShell, noseShape, smileShape, rock, tube, torsoShape, faceShape, frontLeg, hindLeg, tailShape, stoneShape, whiskerShape]) g.dispose()
+      for (const m of [fur, coat, cream, innerEar, nose, iris, pupil, smile, eyeLight, wood, wet, whiskers, ...rocks]) m.dispose()
     },
   }
 }
