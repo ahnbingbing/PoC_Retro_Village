@@ -5,6 +5,7 @@ import type { GuideStage, TrailLocation } from './woodlandGuide'
 
 const clamp = (value: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, value))
 const photos = `${import.meta.env.BASE_URL}art/village-woodland.webp`
+const originalArtwork = `${import.meta.env.BASE_URL}art/ginkgo-walk-original.png`
 const grain = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="156" height="156" viewBox="0 0 156 156"><filter id="g"><feTurbulence type="fractalNoise" baseFrequency=".81" numOctaves="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter><rect width="156" height="156" filter="url(#g)"/></svg>')}")`
 const memoryPrompt = '올해 혼자라고 느꼈던 순간, 너는 어떤 모습이었어?'
 const visitKey = 'woodland-first-walk-completed'
@@ -31,6 +32,7 @@ export default function RetroWalk() {
   const menuButton = useRef<HTMLButtonElement>(null)
   const memoryDialog = useRef<HTMLDialogElement>(null)
   const [failed, setFailed] = useState(false)
+  const [artworkFailed, setArtworkFailed] = useState(false)
   const [walking, setWalking] = useState(false)
   const [retro, setRetro] = useState(false)
   const [illustration, setIllustration] = useState(true)
@@ -284,14 +286,14 @@ export default function RetroWalk() {
     : stage === 'approach' && walking ? '저 돌다리 너머에 내가 좋아하는 자리가 있어.'
     : stage === 'memory' ? `여기서 잠깐 쉬자. ${memoryPrompt}` : null
   const canAdvance = stage === 'intro' || stage === 'approach' || stage === 'onward'
-  const paintedIntro = illustration && stage === 'intro'
+  const paintedIntro = illustration && stage === 'intro' && !artworkFailed
   const action = stage === 'pebble' ? '줍기' : stage === 'memory' ? '기억 꺼내기' : walking ? '멈추기' : null
 
   return (
     <section className="absolute inset-0 isolate overflow-hidden bg-[#28332c] text-[#fff4e7]" aria-label={illustration ? '2.5D 원화 숲길 산책' : '3D 숲길 산책'}>
       <div
         ref={surface}
-        tabIndex={failed ? undefined : 0}
+        tabIndex={failed || paintedIntro ? undefined : 0}
         role="region"
         aria-label="숲길 1인칭 시야"
         aria-describedby="walk-help"
@@ -309,13 +311,33 @@ export default function RetroWalk() {
         </div>
       )}
       <p id="walk-help" className="sr-only">위아래 방향키로 앞뒤로 걷거나 화면 아래의 길을 클릭해 앞으로 가요. 드래그나 좌우 방향키로 둘러보고, Shift + 위아래 방향키로 시선 높이를 바꿔요.</p>
-      {failed ? (
+      {paintedIntro && (
+        <div className="absolute inset-0 z-10 grid place-items-center bg-[#28332c]">
+          <div className="relative aspect-[1672/941] w-[min(100%,177.68svh)]">
+            <img src={originalArtwork} alt="은행잎이 드리운 숲, 왼쪽 돌담 위의 은행이와 오른쪽 개울과 유리 건물이 그려진 원화" width={1672} height={941}
+              draggable={false} onError={() => setArtworkFailed(true)} className="block size-full" />
+            {!failed && <>
+              <button ref={mapButton} type="button" aria-label="마을 지도" aria-haspopup="dialog" onClick={openMap}
+                className="absolute left-[95.87%] top-[7.01%] size-[5.1%] min-h-11 min-w-11 -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fff2d9]"
+                style={{ width: '5.1%', height: '9.1%', left: 'min(95.87%, calc(100% - 22px))', top: 'max(7.01%, 22px)' }} />
+              <button type="button" aria-label="나를 따라와 볼래? 앞으로 걷기" aria-keyshortcuts="ArrowUp"
+                onClick={event => {
+                  moveAlongTrail(2.65, event.detail === 0 ? 'keyboard' : window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse')
+                  requestAnimationFrame(() => surface.current?.focus())
+                }}
+                className="absolute left-1/2 top-[90.75%] h-[9%] min-h-11 w-[38%] -translate-x-1/2 -translate-y-1/2 rounded-full bg-transparent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fff2d9]" />
+            </>}
+            {failed && <p className="absolute inset-x-3 top-full mt-3 rounded-xl bg-[#272c27] px-4 py-3 text-center text-sm">걷기 모드에는 WebGL이 필요해요.</p>}
+          </div>
+        </div>
+      )}
+      {failed && !paintedIntro ? (
         <div className="absolute inset-0 grid place-items-center bg-cover bg-center px-5" style={{ backgroundImage: `url("${photos}")` }}>
           <p className="rounded-xl bg-[#272c27] px-5 py-4 text-center text-sm">고양이와 함께 걷는 장면에는 WebGL이 필요해요. 지원하는 브라우저에서 다시 열어 주세요.</p>
         </div>
-      ) : (
+      ) : !failed && (
         <>
-          <div className="absolute top-4 left-4 z-20 sm:top-7 sm:left-8"
+          {!paintedIntro && <div className="absolute top-4 left-4 z-20 sm:top-7 sm:left-8"
             onKeyDown={event => { if (event.key === 'Escape' && menu) { setMenu(false); menuButton.current?.focus() } }}>
             <button ref={menuButton} type="button" aria-label="산책 메뉴" aria-expanded={menu} aria-controls="walk-menu"
               onClick={() => { setMenu(!menu); setHelp(false) }}
@@ -336,23 +358,19 @@ export default function RetroWalk() {
               <button type="button" aria-expanded={help} className="min-h-11 rounded-xl px-3 text-left hover:bg-[#404d3e]" onClick={() => setHelp(!help)}>조작 도움말</button>
               {help && <p className="px-3 pt-1 pb-3 leading-relaxed text-[#f5e7d0]">↑/↓로 앞뒤로 걷거나 화면 아래의 길을 눌러 앞으로 가요. 드래그로 둘러보고, Shift + ↑/↓로 위아래를 봐요.</p>}
             </div>}
-          </div>
-          {stage !== 'reflect' && <button ref={mapButton} type="button" aria-label="마을 지도" aria-haspopup="dialog"
+          </div>}
+          {!paintedIntro && stage !== 'reflect' && <button ref={mapButton} type="button" aria-label="마을 지도" aria-haspopup="dialog"
             onClick={openMap} className={`${mapButtonClass} border-[#91836c] bg-[#272e25] text-[#faebd0] hover:bg-[#3b4637]`}><MapIcon /></button>}
-          {!map && stage !== 'reflect' && <>
-            {!paintedIntro && <div className={`absolute left-4 max-w-[min(16rem,calc(100vw-2rem))] sm:left-8 sm:max-w-80 ${stage === 'intro' || stage === 'approach' ? 'top-[27%]' : 'top-[32%]'}`} aria-live="polite">
+          {!paintedIntro && !map && stage !== 'reflect' && <>
+            <div className={`absolute left-4 max-w-[min(16rem,calc(100vw-2rem))] sm:left-8 sm:max-w-80 ${stage === 'intro' || stage === 'approach' ? 'top-[27%]' : 'top-[32%]'}`} aria-live="polite">
               {speech && <p className="pointer-events-none rounded-[14px] rounded-bl-sm border border-[#b4a886]/65 bg-[#272e25]/95 px-3.5 py-2.5 text-sm leading-relaxed text-[#fff1d7] shadow-md sm:text-base">{speech}</p>}
               {stage === 'pebble' && <button type="button" onClick={() => useAction(true)} className="mt-1 min-h-11 rounded-xl bg-[#272e25]/95 px-3 text-sm text-[#fff1d7] underline underline-offset-4 hover:bg-[#3b4637]">그냥 지나가기</button>}
-            </div>}
+            </div>
             {(action || canAdvance) && <div className="pointer-events-none absolute inset-x-0 bottom-[max(1.2rem,calc(env(safe-area-inset-bottom)+0.75rem))] flex justify-center px-4 sm:bottom-8">
               {!action ? <button type="button" aria-label="앞으로 걷기" aria-keyshortcuts="ArrowUp"
                 onClick={event => moveAlongTrail(2.65, event.detail === 0 ? 'keyboard' : window.matchMedia('(pointer: coarse)').matches ? 'touch' : 'mouse')}
-                className={`pointer-events-auto rounded-full border bg-[#272e25]/95 text-[#ffedc8] shadow-lg hover:bg-[#465142] focus-visible:outline-[#fff2d9] ${paintedIntro ? 'flex min-h-14 w-full max-w-[28rem] items-center justify-between gap-3 border-[#e7b85f] px-5 text-base sm:text-xl' : 'grid size-11 place-items-center border-[#f4e0ba]'}`}>
-                {paintedIntro ? <>
-                  <svg aria-hidden="true" viewBox="0 0 36 32" className="size-8 shrink-0 text-[#e7b85f]" fill="currentColor"><path d="M18.2 26C13 21 3 24 3 17c0-3 2-5 5-5C6 8 9 5 13 6c0-4 5-5 8-1l-1 8c4-7 9-7 12-3 5 7-7 7-12 16 4 4 8 4 13 3-4 3-11 1-15-3Z" /></svg>
-                  <span>{speech}</span>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="size-6 shrink-0 text-[#e7b85f]" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 5 7 7-7 7" /></svg>
-                </> : <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5.5 12 6.5-6.5 6.5 6.5M12 6v13" /></svg>}
+                className="pointer-events-auto grid size-11 place-items-center rounded-full border border-[#f4e0ba] bg-[#272e25]/95 text-[#ffedc8] shadow-lg hover:bg-[#465142] focus-visible:outline-[#fff2d9]">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m5.5 12 6.5-6.5 6.5 6.5M12 6v13" /></svg>
               </button> :
               <button type="button" aria-keyshortcuts="Space Enter" onPointerDown={event => setInput(event.pointerType === 'touch' ? 'touch' : 'mouse')}
                 onClick={event => { if (event.detail === 0) setInput('keyboard'); useAction() }}
